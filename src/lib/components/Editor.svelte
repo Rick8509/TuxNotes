@@ -14,6 +14,16 @@
   import ImageEditor from "./ImageEditor.svelte";
   import { contentExtensions } from "../editor/content";
   import { ChecklistSort, checklistActions } from "../editor/checklist";
+  import {
+    Sections,
+    collapseAllSections,
+    expandAllSections,
+    getSections,
+    toggleSectionAtCursor,
+    visibleEnd,
+    withCollapsed,
+  } from "../editor/sections";
+  import { getCollapsed, setCollapsed } from "../collapsed";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
   import { exitSuggestion } from "@tiptap/suggestion";
@@ -646,6 +656,7 @@
     // A locked note that's hidden has nothing to show, export or copy.
     const visible = !!cur && cur.content !== null;
     const active = !!cur && !cur.deletedAt;
+    const sections = editor ? getSections(editor.state) : undefined;
     tableMenu = {
       x: r.right - 230,
       y: r.bottom + 4,
@@ -661,6 +672,13 @@
         { label: "Duplicate Note", action: () => cur && app.duplicateNote(cur.id), disabled: !active || !!cur?.isLocked },
         { label: "Note Info…", action: () => app.flush().then(() => (app.showNoteInfo = true)), disabled: !visible },
         { kind: "separator" },
+        {
+          label: "Collapse All Sections",
+          action: () => runSectionCommand("collapse"),
+          disabled: !visible || !sections || sections.collapsed.size === sections.sections.length,
+        },
+        { label: "Expand All Sections", action: () => runSectionCommand("expand"), disabled: !visible || !sections?.collapsed.size },
+        { kind: "separator" },
         { label: "Export as Markdown…", action: exportMarkdown, disabled: !visible },
         { label: "Export as PDF…", action: exportPdf, disabled: !visible },
         { label: "Print…", action: printNote, disabled: !visible },
@@ -673,9 +691,30 @@
     };
   }
 
+  /** The cursor at the end of the text you can see (a collapsed last section stays collapsed). */
+  function focusEnd(ed: Editor) {
+    ed.commands.focus(visibleEnd(ed.state));
+  }
+
+  /** Collapse/expand sections, from the ⋯ menu and the command palette. */
+  function runSectionCommand(action: "toggle" | "collapse" | "expand") {
+    const ed = editor;
+    if (!ed || !loadedId) return;
+    if (action === "toggle") {
+      if (!toggleSectionAtCursor(ed.view)) app.showInfo("Put the cursor under a heading (or on it) to collapse its section.");
+    } else if (!(action === "collapse" ? collapseAllSections(ed.view) : expandAllSections(ed.view))) {
+      app.showInfo("This note has no headings with something under them.");
+    }
+  }
+
+  $effect(() => {
+    const request = app.sectionRequest;
+    if (request) untrack(() => runSectionCommand(request.action));
+  });
+
   /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes. */
   function onScrollerClick(e: MouseEvent) {
-    if (e.target === scroller && editor?.isEditable) editor.commands.focus("end");
+    if (e.target === scroller && editor?.isEditable) focusEnd(editor);
   }
 
   onMount(() => {
@@ -685,6 +724,11 @@
         ...contentExtensions(),
         // Settings → General → "Move checked items to the bottom".
         ChecklistSort.configure({ enabled: () => prefs.sortChecked }),
+        Sections.configure({
+          onchange: (keys) => {
+            if (loadedId && !unsupported) setCollapsed(loadedId, keys, !!app.current?.isLocked);
+          },
+        }),
         SearchHighlight,
         Placeholder.configure({
           // An empty note: "Start writing…". The empty line you're on: how to insert things.
@@ -782,7 +826,9 @@
         });
       }
       const selection = sameNote ? TextSelection.near(doc.resolve(Math.min(keepCursor, doc.content.size))) : undefined;
-      ed.view.updateState(EditorState.create({ doc, plugins: ed.state.plugins, selection }));
+      const state = EditorState.create({ doc, plugins: ed.state.plugins, selection });
+      const collapsed = loadedId && !unsupported ? getCollapsed(loadedId, !!note?.isLocked) : [];
+      ed.view.updateState(withCollapsed(state, collapsed));
       scroller.scrollTop = sameNote ? keepScroll : 0;
       // A fresh state has no highlights: re-run the find bar or search-word highlights.
       if (findOpen && findQuery) runFind();
@@ -796,7 +842,7 @@
   $effect(() => {
     const ed = editor;
     // (A hidden locked note: its lock screen takes the focus instead.)
-    if (app.focusEditorTick && ed) untrack(() => !hidden && ed.commands.focus("end"));
+    if (app.focusEditorTick && ed) untrack(() => !hidden && focusEnd(ed));
   });
 
   const note = $derived(app.current);

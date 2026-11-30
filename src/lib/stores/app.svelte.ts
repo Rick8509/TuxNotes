@@ -2,6 +2,7 @@
 // through methods so autosave, list ordering and counts stay consistent.
 
 import { api, errorText } from "../api";
+import { forgetCollapsed } from "../collapsed";
 import { prefs, type SortBy } from "./prefs.svelte";
 import type { DocJSON, Folder, LockStatus, Note, NoteFilter, NoteSummary } from "../types";
 import { sameFilter } from "../types";
@@ -83,6 +84,8 @@ class AppState {
   focusSearchTick = $state(0);
   /** Bumped to open the find bar in the open note (Ctrl+F in the editor). */
   findInNoteTick = $state(0);
+  /** Collapse or expand sections of the open note (the command palette asks the editor). */
+  sectionRequest = $state<{ action: "toggle" | "collapse" | "expand" } | null>(null);
   /** Show the inline "new folder" field in the sidebar. */
   creatingFolder = $state(false);
   /** Where the folder being created goes (null = top level). */
@@ -476,6 +479,7 @@ class AppState {
     if (!(await this.ensureUnlocked())) return;
     const summary = await this.guard(() => api.lockNote(id));
     if (!summary) return;
+    forgetCollapsed(id);
     this.replaceSummary(summary);
     await this.refreshLock();
     const idle = prefs.autoLockMinutes;

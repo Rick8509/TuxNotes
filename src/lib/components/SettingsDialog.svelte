@@ -125,6 +125,10 @@
       ],
     },
     {
+      group: "Sections",
+      items: [["Collapse or expand a section", "Click the arrow left of its heading"]],
+    },
+    {
       group: "Checklists",
       items: [
         ["Check all, uncheck all, delete checked", "Right-click a checklist"],

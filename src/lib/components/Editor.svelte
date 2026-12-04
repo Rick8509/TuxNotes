@@ -24,6 +24,7 @@
     withCollapsed,
   } from "../editor/sections";
   import { getCollapsed, setCollapsed } from "../collapsed";
+  import { cursorBeside } from "../editor/marginClick";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
   import { exitSuggestion } from "@tiptap/suggestion";
@@ -712,9 +713,19 @@
     if (request) untrack(() => runSectionCommand(request.action));
   });
 
-  /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes. */
+  /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes.
+   *  Clicking the margin beside a line puts it on that line: at its start from the left, at
+   *  its end from the right (next to a table: in the first or last cell of that row). */
   function onScrollerClick(e: MouseEvent) {
-    if (e.target === scroller && editor?.isEditable) focusEnd(editor);
+    const ed = editor;
+    if (e.target !== scroller || !ed?.isEditable) return;
+    const shown = [...ed.view.dom.children].filter((el) => el.getClientRects().length);
+    const last = shown[shown.length - 1];
+    if (!last || e.clientY >= last.getBoundingClientRect().bottom) return focusEnd(ed);
+    const selection = cursorBeside(ed.view, e.clientX, e.clientY);
+    if (!selection) return focusEnd(ed);
+    ed.view.focus();
+    ed.view.dispatch(ed.state.tr.setSelection(selection).scrollIntoView());
   }
 
   onMount(() => {

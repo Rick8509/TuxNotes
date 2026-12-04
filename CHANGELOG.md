@@ -7,6 +7,9 @@ All notable changes to TuxNotes are listed here.
 ### Writing notes
 - **Collapsible sections.** Point at a heading and click the arrow left of it to hide everything under it, up to the next heading of the same or a higher level; click again to show it. Collapsed sections are remembered for each note. **⋯ → Collapse All Sections** / **Expand All Sections**, and the command palette can do it too, also for the section the cursor is in. Only the view changes: the note, its edited date, search, printing, exports and backups stay the same. Find and search open the section a match is in.
 
+### Fixed
+- **Clicking the margin beside a line** (or beside a table) put the cursor on the last line of the note. It now goes on that line: at its start when you click on the left, at its end on the right, and next to a table into that row's first or last cell. Clicking below the text still goes to the end.
+
 ## 0.2.0 - 2026-11-27
 
 Back up to a USB drive or a synced folder without any account, find anything with the new command palette, insert things with slash commands, and open text, code and Markdown files in the new Files window. Plus spell checking, code blocks in colour, image editing and a notice when a new version is out.

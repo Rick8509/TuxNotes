@@ -790,7 +790,9 @@
       },
     });
     editor = ed;
+    app.readEditor = () => ({ id: loadedId, content: noteJSON(ed.state.doc) });
     return () => {
+      app.readEditor = null;
       void app.flush();
       ed.destroy();
       editor = null;

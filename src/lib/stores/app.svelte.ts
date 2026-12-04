@@ -7,6 +7,7 @@ import { LOCK_ON_LEAVE, prefs, type SortBy } from "./prefs.svelte";
 import { lockedMessage } from "../lockWording";
 import type { DocJSON, Folder, LockStatus, Note, NoteFilter, NoteSummary } from "../types";
 import { sameFilter } from "../types";
+import { isBlank } from "../text";
 import { descendantIds } from "../folders";
 
 const SAVE_DELAY_MS = 400;
@@ -91,6 +92,8 @@ class AppState {
   creatingFolder = $state(false);
   /** Where the folder being created goes (null = top level). */
   newFolderParent = $state<string | null>(null);
+  /** What the editor shows: the note it can edit (null for a locked one) and its text now. */
+  readEditor: (() => { id: string | null; content: DocJSON }) | null = null;
 
   private pending: { id: string; getContent: () => DocJSON } | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -354,26 +357,27 @@ class AppState {
   async setFilter(filter: NoteFilter) {
     await this.flush();
     if (sameFilter(filter, this.filter) && !this.searchResults) return;
-    await this.discardIfLeavingBlank(null);
+    const discarded = await this.discardIfLeavingBlank(null);
     this.filter = filter;
     this.clearSearch();
     await this.loadNotes();
+    if (discarded) this.removeFromLists(discarded);
     await this.selectNote(this.notes[0]?.id ?? null);
   }
 
   async selectNote(id: string | null) {
     await this.flush();
-    await this.discardIfLeavingBlank(id);
+    const discarded = await this.discardIfLeavingBlank(id);
     await this.lockOnLeaving(id);
     const token = ++this.loadToken;
     this.selectedId = id;
-    if (!id) {
-      this.current = null;
-      return;
-    }
-    const note = await this.guard(() => api.getNote(id));
+    const note = (id && (await this.guard(() => api.getNote(id)))) || null;
+    // A discarded empty note stays on screen until the next note is ready, so the page
+    // doesn't show "No note selected" for a moment in between.
+    if (discarded) this.removeFromLists(discarded);
     // Ignore stale responses when the user clicks quickly through the list.
-    if (token === this.loadToken && note) this.current = note;
+    if (token !== this.loadToken) return;
+    if (note || !id || discarded) this.current = note;
   }
 
   // ---------------------------------------------------------------- search
@@ -416,25 +420,38 @@ class AppState {
   /**
    * Like Apple Notes: a note that was created but left without any content is
    * deleted when you move away from it, instead of cluttering the list.
+   * Returns its id; the caller takes it off the list and the screen when the next note
+   * is ready, so nothing blinks.
    */
-  private async discardIfLeavingBlank(nextId: string | null) {
+  private async discardIfLeavingBlank(nextId: string | null): Promise<string | null> {
     const prev = this.current;
     // Cheap check first; the backend does the strict "is it really empty" test.
-    if (!prev || prev.id === nextId || prev.deletedAt || prev.title !== "") return;
+    if (!prev || prev.id === nextId || prev.deletedAt || prev.title !== "") return null;
     const removed = await this.guard(() => api.discardNoteIfBlank(prev.id));
-    if (!removed) return;
-    this.notes = this.notes.filter((n) => n.id !== prev.id);
-    if (this.searchResults) this.searchResults = this.searchResults.filter((n) => n.id !== prev.id);
-    if (this.current?.id === prev.id) {
-      this.current = null;
-      this.selectedId = null;
-    }
+    if (!removed) return null;
     await this.refreshCounts();
+    return prev.id;
+  }
+
+  /** The open note is still empty, in the folder a new note would go in. */
+  private openNoteIsBlank(): boolean {
+    const cur = this.current;
+    const shown = this.readEditor?.();
+    if (!cur || !shown || shown.id !== cur.id || cur.deletedAt || cur.isLocked || this.isTrash) return false;
+    if (this.filter.kind === "folder" && cur.folderId !== this.filter.folderId) return false;
+    return this.notes.some((n) => n.id === cur.id) && isBlank(shown.content);
   }
 
   async newNote() {
     await this.flush();
-    await this.discardIfLeavingBlank(null);
+    // Already in an empty note: stay in it, rather than deleting it and making another
+    // (which made the screen blink).
+    if (this.openNoteIsBlank()) {
+      this.clearSearch();
+      this.focusEditorTick++;
+      return;
+    }
+    const discarded = await this.discardIfLeavingBlank(null);
     await this.lockOnLeaving(null);
     if (this.isTrash) {
       this.filter = { kind: "all" };
@@ -442,8 +459,16 @@ class AppState {
     this.clearSearch();
     const folderId = this.filter.kind === "folder" ? this.filter.folderId : null;
     const note = await this.guard(() => api.createNote(folderId));
-    if (!note) return;
+    if (!note) {
+      if (discarded) {
+        this.removeFromLists(discarded);
+        this.current = null;
+        this.selectedId = null;
+      }
+      return;
+    }
     await this.loadNotes();
+    if (discarded) this.removeFromLists(discarded);
     if (!this.notes.some((n) => n.id === note.id)) this.notes.unshift(toSummary(note));
     this.loadToken++;
     this.selectedId = note.id;

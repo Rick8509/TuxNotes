@@ -3,7 +3,8 @@
 
 import { api, errorText } from "../api";
 import { forgetCollapsed } from "../collapsed";
-import { prefs, type SortBy } from "./prefs.svelte";
+import { LOCK_ON_LEAVE, prefs, type SortBy } from "./prefs.svelte";
+import { lockedMessage } from "../lockWording";
 import type { DocJSON, Folder, LockStatus, Note, NoteFilter, NoteSummary } from "../types";
 import { sameFilter } from "../types";
 import { descendantIds } from "../folders";
@@ -363,6 +364,7 @@ class AppState {
   async selectNote(id: string | null) {
     await this.flush();
     await this.discardIfLeavingBlank(id);
+    await this.lockOnLeaving(id);
     const token = ++this.loadToken;
     this.selectedId = id;
     if (!id) {
@@ -398,6 +400,19 @@ class AppState {
 
   // ----------------------------------------------------------------- notes
 
+  /** "Ask for the password again: When you leave the note": leaving any note while locked
+   *  notes are open locks them all, so the next locked note asks for the password. */
+  private async lockOnLeaving(nextId: string | null) {
+    if (prefs.autoLockMinutes !== LOCK_ON_LEAVE || !this.lock.unlocked || this.current?.id === nextId) return;
+    const status = await this.guard(() => api.lockNotes());
+    if (status) this.lock = status;
+  }
+
+  /** With that choice, locked notes stay open only while one of them is on screen. */
+  private async lockUnlessInLockedNote() {
+    if (prefs.autoLockMinutes === LOCK_ON_LEAVE && this.lock.unlocked && !this.current?.isLocked) await this.lockNow();
+  }
+
   /**
    * Like Apple Notes: a note that was created but left without any content is
    * deleted when you move away from it, instead of cluttering the list.
@@ -420,6 +435,7 @@ class AppState {
   async newNote() {
     await this.flush();
     await this.discardIfLeavingBlank(null);
+    await this.lockOnLeaving(null);
     if (this.isTrash) {
       this.filter = { kind: "all" };
     }
@@ -482,9 +498,8 @@ class AppState {
     forgetCollapsed(id);
     this.replaceSummary(summary);
     await this.refreshLock();
-    const idle = prefs.autoLockMinutes;
-    const after = idle === 0 ? "" : idle === 60 ? ", after an hour without use" : `, after ${idle} minutes without use`;
-    this.showInfo(`Note locked. It stays open until you choose Lock Now${after} or when TuxNotes closes.`);
+    await this.lockUnlessInLockedNote();
+    this.showInfo(lockedMessage(prefs.autoLockMinutes, this.lock.unlocked && this.current?.id === id));
   }
 
   async removeLock(id: string) {
@@ -495,6 +510,7 @@ class AppState {
     this.replaceSummary(summary);
     await this.reloadCurrent();
     await this.refreshLock();
+    await this.lockUnlessInLockedNote();
   }
 
   /** Unlock with a password typed on the lock screen. Returns an error message, or null. */

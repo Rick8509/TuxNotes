@@ -6,6 +6,7 @@
   import { api, isTauri } from "../api";
   import { app, type SettingsSection } from "../stores/app.svelte";
   import { AUTO_LOCK_CHOICES, prefs, type AutoLock, type FirstLine, type SortBy, type TextSize, type Theme } from "../stores/prefs.svelte";
+  import { autoLockHint, autoLockLabel } from "../lockWording";
   import type { AppInfo } from "../types";
   import { identity } from "../stores/identity.svelte";
   import { languageName, spelling } from "../stores/spelling.svelte";
@@ -90,7 +91,6 @@
     { id: "large", label: "Large" },
     { id: "xlarge", label: "Extra Large" },
   ];
-  const autoLockLabel = (m: AutoLock) => (m === 0 ? "Only when TuxNotes closes" : m === 60 ? "After 1 hour" : `After ${m} minutes`);
 
   const firstLines: { id: FirstLine; label: string }[] = [
     { id: "title", label: "Title" },
@@ -347,12 +347,12 @@
           </div>
           <div class="row">
             <div class="label">
-              <span>Lock locked notes again</span>
-              <span class="hint">When TuxNotes hasn't been used for a while. They always lock when it closes.</span>
+              <span>Ask for the password again</span>
+              <span class="hint">{autoLockHint(prefs.autoLockMinutes)}</span>
             </div>
             <select
               value={String(prefs.autoLockMinutes)}
-              aria-label="Lock locked notes again"
+              aria-label="Ask for the password again"
               onchange={(e) => prefs.set("autoLockMinutes", Number(e.currentTarget.value) as AutoLock)}
             >
               {#each AUTO_LOCK_CHOICES as m (m)}
@@ -609,6 +609,8 @@
   }
 
   select {
+    /* As wide as its longest choice; the text beside it wraps instead. */
+    flex: none;
     height: 30px;
     min-width: 150px;
     padding: 0 8px;

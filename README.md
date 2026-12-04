@@ -140,7 +140,7 @@ Everything is stored on your computer in `~/.local/share/io.github.Rick8509.TuxN
 
 ### Locked notes
 
-Choose **Lock Note…** in a note's **⋯** menu (or right-click it in the list). One password covers all locked notes, with an optional hint. A locked note's text is encrypted with XChaCha20-Poly1305, with the key protected by your password through Argon2id; neither is ever saved unencrypted. Locked notes lock again when you click the padlock, after a while without using TuxNotes (Settings → General), and when TuxNotes closes.
+Choose **Lock Note…** in a note's **⋯** menu (or right-click it in the list). One password covers all locked notes, with an optional hint. A locked note's text is encrypted with XChaCha20-Poly1305, with the key protected by your password through Argon2id; neither is ever saved unencrypted. Locked notes lock again when you click the padlock and when TuxNotes closes. In **Settings → General → Ask for the password again** you choose when else: as soon as you leave the note, or after 5 minutes to an hour without using TuxNotes (10 minutes at first).
 
 Good to know: a locked note's **title** (its first line) stays visible in the list and in search, **pictures and files** in it aren't encrypted, and **a forgotten password can't be recovered**.
 

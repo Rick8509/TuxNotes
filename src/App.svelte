@@ -8,7 +8,7 @@
   import CommandPalette from "./lib/components/CommandPalette.svelte";
   import ConfirmDialog from "./lib/components/ConfirmDialog.svelte";
   import LockDialog from "./lib/components/LockDialog.svelte";
-  import { prefs } from "./lib/stores/prefs.svelte";
+  import { idleLockMinutes, prefs } from "./lib/stores/prefs.svelte";
   import { identity } from "./lib/stores/identity.svelte";
   import { spelling } from "./lib/stores/spelling.svelte";
   import { updates } from "./lib/stores/updates.svelte";
@@ -83,13 +83,14 @@
       window.removeEventListener("focus", checkOutside);
     });
 
-    // Lock locked notes again after a while without using TuxNotes (Settings → General).
+    // Lock locked notes again after a while without using TuxNotes (Settings → General →
+    // Ask for the password again; leaving the note is handled in the app store).
     let lastActivity = Date.now();
     const onActivity = () => (lastActivity = Date.now());
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
     for (const ev of activityEvents) window.addEventListener(ev, onActivity, { passive: true, capture: true });
     const lockTimer = setInterval(() => {
-      const minutes = prefs.autoLockMinutes;
+      const minutes = idleLockMinutes(prefs.autoLockMinutes);
       if (app.lock.unlocked && minutes > 0 && Date.now() - lastActivity >= minutes * 60_000) void app.lockNow();
     }, 15_000);
     cleanups.push(() => {

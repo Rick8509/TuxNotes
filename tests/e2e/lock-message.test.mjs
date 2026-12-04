@@ -33,11 +33,13 @@ async function lockMessage(autoLockMinutes) {
 }
 
 const ten = await lockMessage(10);
-check("with the default setting it mentions the 10 idle minutes", ten?.includes("after 10 minutes without use") && ten.includes("when TuxNotes closes"), ten);
+check("with the default setting it mentions the 10 idle minutes", ten === "Note locked. It stays open until you click the padlock, close TuxNotes, or don't use TuxNotes for 10 minutes.", ten);
 const hour = await lockMessage(60);
-check("with 1 hour", hour?.includes("after an hour without use"), hour);
+check("with 1 hour", hour?.endsWith("don't use TuxNotes for an hour."), hour);
 const never = await lockMessage(0);
-check("with 'only when TuxNotes closes' it doesn't mention idle time", never === "Note locked. It stays open until you choose Lock Now or when TuxNotes closes.", never);
+check("with 'after TuxNotes closes' it doesn't mention idle time", never === "Note locked. It stays open until you click the padlock or close TuxNotes.", never);
+const leave = await lockMessage(-1);
+check("with 'when you leave the note'", leave === "Note locked. It stays open until you leave it or don't use TuxNotes for 5 minutes.", leave);
 
 console.log(`\n${failures ? failures + " FAILED" : "ALL PASSED"} | page errors: ${errors.length ? JSON.stringify(errors) : "none"}`);
 await b.close();

@@ -7,9 +7,14 @@ export type Theme = "system" | "light" | "dark";
 export type TextSize = "small" | "medium" | "large" | "xlarge";
 export type SortBy = "edited" | "created" | "title";
 export type FirstLine = "title" | "heading" | "body";
-/** Lock locked notes again after this many idle minutes (0 = only when TuxNotes closes). */
-export type AutoLock = 0 | 5 | 10 | 30 | 60;
-export const AUTO_LOCK_CHOICES: readonly AutoLock[] = [5, 10, 30, 60, 0];
+/** When locked notes lock again after the password was typed: after this many minutes
+ *  without use; 0 = only when TuxNotes closes; LOCK_ON_LEAVE = as soon as you leave the
+ *  note (and after 5 minutes without use, for a note left open on screen). */
+export const LOCK_ON_LEAVE = -1;
+export type AutoLock = typeof LOCK_ON_LEAVE | 0 | 5 | 10 | 30 | 60;
+export const AUTO_LOCK_CHOICES: readonly AutoLock[] = [LOCK_ON_LEAVE, 5, 10, 30, 60, 0];
+/** Minutes without use before locked notes lock again; 0 = never. */
+export const idleLockMinutes = (choice: AutoLock): number => (choice === LOCK_ON_LEAVE ? 5 : choice);
 
 /** Editor body font size in px for each text size. Headings scale with it. */
 export const TEXT_SIZE_PX: Record<TextSize, number> = { small: 13, medium: 15, large: 17, xlarge: 20 };

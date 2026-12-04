@@ -7,6 +7,10 @@ All notable changes to TuxNotes are listed here.
 ### Writing notes
 - **Collapsible sections.** Point at a heading and click the arrow left of it to hide everything under it, up to the next heading of the same or a higher level; click again to show it. Collapsed sections are remembered for each note. **⋯ → Collapse All Sections** / **Expand All Sections**, and the command palette can do it too, also for the section the cursor is in. Only the view changes: the note, its edited date, search, printing, exports and backups stay the same. Find and search open the section a match is in.
 
+### Locked notes
+- **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **When you leave the note**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.
+- The setting is now called **Ask for the password again**, and its choices say **without use** (for example "After 10 minutes without use"): they count from the last time you typed, clicked or moved the mouse in TuxNotes. The text under the setting explains the chosen option.
+
 ### Fixed
 - **Clicking the margin beside a line** (or beside a table) put the cursor on the last line of the note. It now goes on that line: at its start when you click on the left, at its end on the right, and next to a table into that row's first or last cell. Clicking below the text still goes to the end.
 - **Ignore Spelling and Learn Spelling** were greyed out when you right-clicked a misspelled word, unless you selected it first. Right-clicking a word with nothing selected now selects it, as on a Mac, so they work (and so do Cut, Copy and Delete). Paste from that menu still goes where you clicked rather than replacing the word.

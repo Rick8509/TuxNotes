@@ -9,6 +9,7 @@ All notable changes to TuxNotes are listed here.
 
 ### Fixed
 - **Clicking the margin beside a line** (or beside a table) put the cursor on the last line of the note. It now goes on that line: at its start when you click on the left, at its end on the right, and next to a table into that row's first or last cell. Clicking below the text still goes to the end.
+- **Ignore Spelling and Learn Spelling** were greyed out when you right-clicked a misspelled word, unless you selected it first. Right-clicking a word with nothing selected now selects it, as on a Mac, so they work (and so do Cut, Copy and Delete). Paste from that menu still goes where you clicked rather than replacing the word.
 
 ## 0.2.0 - 2026-11-27
 

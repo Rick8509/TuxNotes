@@ -25,6 +25,7 @@
   } from "../editor/sections";
   import { getCollapsed, setCollapsed } from "../collapsed";
   import { cursorBeside } from "../editor/marginClick";
+  import { RightClickWord } from "../editor/rightClickWord";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
   import { exitSuggestion } from "@tiptap/suggestion";
@@ -741,6 +742,7 @@
           },
         }),
         SearchHighlight,
+        RightClickWord,
         Placeholder.configure({
           // An empty note: "Start writing…". The empty line you're on: how to insert things.
           placeholder: ({ editor: e, node }) =>

@@ -29,6 +29,9 @@
 
   --danger: #d70015;
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  /* Message bar at the bottom ("Moved to Recently Deleted · Undo"): dark in both themes. */
+  --toast-bg: #1d1d1f;
+  --toast-text: #ffffff;
 
   --window-radius: 12px;
   --window-border: rgba(0, 0, 0, 0.22);
@@ -83,6 +86,8 @@
   --window-border: rgba(255, 255, 255, 0.14);
   --sel-list-inactive: #3a3a3c;
   --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --toast-bg: #3a3a3c;
+  --toast-text: #f5f5f7;
 
   color-scheme: dark;
 

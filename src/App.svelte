@@ -314,8 +314,8 @@
     max-width: min(520px, 90vw);
     padding: 10px 14px;
     border-radius: var(--radius-md);
-    background: var(--text);
-    color: var(--bg-editor);
+    background: var(--toast-bg);
+    color: var(--toast-text);
     box-shadow: var(--shadow-pop);
   }
   .toast:not(.info)::before {

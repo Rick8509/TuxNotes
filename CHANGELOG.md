@@ -17,6 +17,7 @@ All notable changes to TuxNotes are listed here.
 - **Open With** listed TuxNotes only under other apps for TypeScript files, because Linux calls `.ts` files Qt translation files and `.tsx` files Tiled tilesets. The same happened with Sass, Gradle, PowerShell and batch files, Erlang, Elixir, Julia, OCaml, Nim, Verilog, VHDL, Visual Basic, Lisp, reStructuredText, Org and systemd files, and more. TuxNotes is now a recommended app for these. The app that opens them on a double-click doesn't change.
 - **New Note in an empty note** made the note blink: TuxNotes deleted the empty note and made another, showing "No note selected" for a moment in between. Now it stays in the empty note and puts the cursor in it. Leaving an empty note for another note or a folder no longer shows "No note selected" for a moment either.
 - **The message bar at the bottom** ("… moved to Recently Deleted · Undo", errors and other short messages) was light in dark mode, the only light thing on the screen. It's now dark in both modes, a little lighter than the note behind it in dark mode.
+- **Undo after a slash command** went back in several steps: first the command, then the typed "/check" came back with its menu, then it went. Now one Ctrl+Z goes straight back to how the line was before the "/", and the next one undoes what you did before that. Redo brings the command back. Text typed straight after a command is its own undo step.
 
 ## 0.2.0 - 2026-11-27
 

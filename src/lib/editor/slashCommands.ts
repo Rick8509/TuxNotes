@@ -3,7 +3,8 @@
 // that notices "/" (via @tiptap/suggestion). The menu itself is SlashMenu.svelte.
 
 import { Extension, type Editor, type Range } from "@tiptap/core";
-import { PluginKey, type EditorState } from "@tiptap/pm/state";
+import { closeHistory, isHistoryTransaction, undo } from "@tiptap/pm/history";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import {
   CalendarClock,
@@ -305,6 +306,48 @@ function inCode(state: EditorState, pos: number): boolean {
 
 export const slashPluginKey = new PluginKey("slashCommands");
 
+/** A "/" typed where it can open the menu: at the start of a line or after a space. */
+function typesSlash(tr: Transaction, state: EditorState): boolean {
+  if (tr.steps.length !== 1) return false;
+  const step = tr.steps[0].toJSON() as { stepType: string; from: number; slice?: { content?: { type: string; text?: string }[] } };
+  const content = step.slice?.content;
+  if (step.stepType !== "replace" || content?.length !== 1 || content[0].type !== "text" || content[0].text !== "/") return false;
+  const $from = state.doc.resolve(step.from);
+  if (!$from.parent.isTextblock) return false;
+  const before = state.doc.textBetween(Math.max($from.start(), step.from - 1), step.from);
+  return before === "" || [" ", "\u00a0", "\t"].includes(before);
+}
+
+/**
+ * Undo treats a slash command as one step, back to before the "/" was typed: the "/" starts
+ * a new undo step, and everything typed while the menu is open joins it, even after a pause.
+ */
+const slashUndoSteps = new Plugin({
+  filterTransaction(tr, state) {
+    if (!tr.docChanged || isHistoryTransaction(tr)) return true;
+    // ("appendedTransaction" is how the undo history joins a change to the one before.)
+    if ((slashPluginKey.getState(state) as { active?: boolean } | undefined)?.active) tr.setMeta("appendedTransaction", state.tr);
+    else if (typesSlash(tr, state)) closeHistory(tr);
+    return true;
+  },
+});
+
+/** Take the typed "/query" out before running the command. Undone rather than deleted when
+ *  it's the last undo step, so it's gone from the undo history too: one Ctrl+Z then goes
+ *  straight back to before the "/". */
+function removeTypedCommand(editor: Editor, range: Range) {
+  const { state, view } = editor;
+  const expected = state.tr.delete(range.from, range.to).doc;
+  let undone: Transaction | null = null;
+  undo(state, (tr) => (undone = tr));
+  if (undone && (undone as Transaction).doc.eq(expected)) {
+    view.dispatch(undone);
+    editor.commands.focus();
+  } else {
+    editor.chain().focus().deleteRange(range).run();
+  }
+}
+
 /** Type "/" at the start of a line or after a space to open the menu. */
 export function SlashCommands(options: { view: () => SlashMenuView | null; context: () => SlashContext }) {
   return Extension.create({
@@ -327,8 +370,10 @@ export function SlashCommands(options: { view: () => SlashMenuView | null; conte
           items: ({ editor, query }) => filterCommands(SLASH_COMMANDS.filter((c) => c.available?.(editor) ?? true), query),
           command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashCommand }) => {
             // Remove the typed "/query", then run the command where it was.
-            editor.chain().focus().deleteRange(range).run();
+            removeTypedCommand(editor, range);
             props.run(editor, options.context());
+            // What's typed next is a new undo step, not part of the command.
+            editor.view.dispatch(closeHistory(editor.state.tr));
           },
           render: () => ({
             onStart: (props) => options.view()?.show(props),
@@ -337,6 +382,7 @@ export function SlashCommands(options: { view: () => SlashMenuView | null; conte
             onKeyDown: (props) => options.view()?.keydown(props) ?? false,
           }),
         }),
+        slashUndoSteps,
       ];
     },
   });

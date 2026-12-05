@@ -27,3 +27,18 @@ export function displayUrl(href: string, max = 48): string {
 export function isOpenableUrl(href: string): boolean {
   return /^(https?|mailto|tel):/i.test(href);
 }
+
+/**
+ * A click on a link in a note or a Markdown page. Only Ctrl+click (or a middle-click) opens
+ * it; a plain or Shift+click just puts the cursor in it (and the note shows the link menu).
+ * Every link click is marked as handled, so nothing else opens it: Tauri's opener plugin
+ * otherwise opens any link on a plain click. Returns true when it opened the link.
+ */
+export function linkClick(event: MouseEvent, open: (href: string) => void): boolean {
+  const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!link) return false;
+  event.preventDefault();
+  if (!(event.ctrlKey || event.metaKey || event.button === 1)) return false;
+  open(link.href);
+  return true;
+}

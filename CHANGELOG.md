@@ -18,6 +18,7 @@ All notable changes to TuxNotes are listed here.
 - **New Note in an empty note** made the note blink: TuxNotes deleted the empty note and made another, showing "No note selected" for a moment in between. Now it stays in the empty note and puts the cursor in it. Leaving an empty note for another note or a folder no longer shows "No note selected" for a moment either.
 - **The message bar at the bottom** ("… moved to Recently Deleted · Undo", errors and other short messages) was light in dark mode, the only light thing on the screen. It's now dark in both modes, a little lighter than the note behind it in dark mode.
 - **Undo after a slash command** went back in several steps: first the command, then the typed "/check" came back with its menu, then it went. Now one Ctrl+Z goes straight back to how the line was before the "/", and the next one undoes what you did before that. Redo brings the command back. Text typed straight after a command is its own undo step.
+- **Clicking a link** opened it in the web browser and showed the link menu at the same time, though only Ctrl+click is meant to open links. A plain click now just shows the menu (Open · Edit · Remove), and Shift+click selects text as usual. Ctrl+click or a middle-click opens the link. The same goes for links in Markdown files in the Files window.
 
 ## 0.2.0 - 2026-11-27
 

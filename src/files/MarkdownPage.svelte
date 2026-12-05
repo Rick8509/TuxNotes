@@ -3,7 +3,10 @@
   // file's text block by block (markdownBlocks.ts): untouched parts stay exactly as written.
   import { onMount } from "svelte";
   import { Editor } from "@tiptap/core";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { errorText, isTauri } from "../lib/api";
   import { contentExtensions } from "../lib/editor/content";
+  import { isOpenableUrl, linkClick } from "../lib/links";
   import { prefs } from "../lib/stores/prefs.svelte";
   import { parseMarkdownPage, serializeMarkdownPage, type MarkdownPage } from "./markdownBlocks";
 
@@ -13,8 +16,17 @@
     readOnly: boolean;
     /** The page was edited: the file's new Markdown. */
     onchange: (markdown: string) => void;
+    /** A link couldn't be opened. */
+    onerror?: (message: string) => void;
   }
-  let { text, readOnly, onchange }: Props = $props();
+  let { text, readOnly, onchange, onerror }: Props = $props();
+
+  /** Ctrl+click (or middle-click) a link: open it in the web browser. */
+  function openInBrowser(href: string) {
+    if (!isOpenableUrl(href)) return;
+    if (isTauri) openUrl(href).catch((e) => onerror?.(`Couldn't open the link: ${errorText(e)}`));
+    else window.open(href, "_blank", "noopener");
+  }
 
   let element: HTMLDivElement;
   let editor: Editor | null = null;
@@ -46,6 +58,10 @@
           class: "prose",
           spellcheck: String(prefs.spellCheck),
           "aria-label": "Formatted Markdown",
+        },
+        handleDOMEvents: {
+          click: (_view, event) => linkClick(event, openInBrowser),
+          auxclick: (_view, event) => linkClick(event, openInBrowser),
         },
       },
       onUpdate: () => {

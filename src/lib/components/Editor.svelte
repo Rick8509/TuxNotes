@@ -31,7 +31,7 @@
   import { exitSuggestion } from "@tiptap/suggestion";
   import { formatEditorDate } from "../format";
   import { exportMarkdown, exportPdf, importMarkdown, printNote } from "../importExport";
-  import { displayUrl, isOpenableUrl } from "../links";
+  import { displayUrl, isOpenableUrl, linkClick } from "../links";
   import { tableMenuItems } from "../tableMenu";
   import { extractText } from "../text";
   import { app } from "../stores/app.svelte";
@@ -328,11 +328,7 @@
 
   /** Ctrl+click (or middle-click) a link to open it in the web browser. */
   function openLink(event: MouseEvent): boolean {
-    const link = (event.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
-    if (!link || !(event.ctrlKey || event.metaKey || event.button === 1)) return false;
-    event.preventDefault();
-    openUrlSafely(link.href);
-    return true;
+    return linkClick(event, openUrlSafely);
   }
 
   /** A note's JSON for saving. The default first line (title) isn't written, so notes stay

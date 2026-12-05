@@ -370,6 +370,7 @@
               text={codeView?.getText(viewTab.id) ?? viewTab.file.text}
               readOnly={viewTab.file.readOnly}
               onchange={(markdown) => viewTab && codeView?.editText(viewTab.id, markdown)}
+              onerror={(message) => (notice = message)}
             />
           {/key}
         {/if}

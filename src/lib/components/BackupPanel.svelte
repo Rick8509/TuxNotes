@@ -579,14 +579,18 @@
         <label>
           <span>{place === "folder" ? "Keep in the folder" : "Keep on Google Drive"}</span>
           <select value={String(status.keepBackups)} onchange={(e) => setPreferences(status!.autoBackup, Number(e.currentTarget.value))}>
+            <option value="1">Only the latest backup</option>
             {#each [5, 10, 20, 50] as n (n)}
               <option value={String(n)}>Last {n} backups</option>
             {/each}
-            {#if ![5, 10, 20, 50].includes(status.keepBackups)}
+            {#if ![1, 5, 10, 20, 50].includes(status.keepBackups)}
               <option value={String(status.keepBackups)}>Last {status.keepBackups} backups</option>
             {/if}
           </select>
         </label>
+        {#if status.keepBackups === 1}
+          <p class="small muted keep-note">Uses the least space. But if something went wrong in your notes before the latest backup, there's no older one to go back to.</p>
+        {/if}
         <label>
           <span>Back up when closing TuxNotes</span>
           <input
@@ -823,6 +827,9 @@
   .pref-actions {
     display: flex;
     gap: 12px;
+  }
+  .keep-note {
+    margin: -6px 0 0;
   }
 
   /* Password forms */

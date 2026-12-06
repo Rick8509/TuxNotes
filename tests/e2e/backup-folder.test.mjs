@@ -141,6 +141,17 @@ await click(".panel .btn", "Restore…"); await sleep(600);
 check("encrypted backups are marked and don't show what they hold", (await backups())[0].includes("Encrypted") && !(await backups())[0].includes("notes"), JSON.stringify(await backups()));
 await page.keyboard.press("Escape"); await sleep(200);
 
+// Keep only the latest backup (b17: big backups take a lot of space)
+check("Keep offers only the latest backup", await page.evaluate(() => [...document.querySelectorAll(".panel .prefs label:nth-of-type(2) option")][0]?.textContent === "Only the latest backup"));
+check("…without the warning while more are kept", !(await panel()).includes("no older one to go back to"));
+await page.select(".panel .prefs label:nth-of-type(2) select", "1"); await sleep(300);
+check("choosing it warns there's no older one to go back to", (await panel()).includes("Uses the least space. But if something went wrong in your notes before the latest backup, there's no older one to go back to."), await panel());
+await click(".panel .btn", "Back Up Now"); await idle();
+await dismissToasts();
+await click(".panel .btn", "Restore…"); await sleep(600);
+check("…and the next backup leaves only itself", (await backups()).length === 1 && (await backups())[0].includes("Latest"), JSON.stringify(await backups()));
+await page.keyboard.press("Escape"); await sleep(200);
+
 // With Google sign-in in this copy: both choices
 await page.evaluate(() => localStorage.removeItem("tuxnotes-mock-google"));
 await page.reload({ waitUntil: "load" }); await sleep(500);

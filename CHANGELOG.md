@@ -11,6 +11,9 @@ All notable changes to TuxNotes are listed here.
 - **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **When you leave the note**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.
 - The setting is now called **Ask for the password again**, and its choices say **without use** (for example "After 10 minutes without use"): they count from the last time you typed, clicked or moved the mouse in TuxNotes. The text under the setting explains the chosen option.
 
+### Backup
+- **Keep only the latest backup.** Settings → Backup → Keep has a new choice, **Only the latest backup**, for when backups are big and several copies would fill the drive. It explains what you give up: there's no older backup to go back to. The backup just made is never the one removed, even when another computer with its clock ahead backs up into the same folder.
+
 ### Fixed
 - **Clicking the margin beside a line** (or beside a table) put the cursor on the last line of the note. It now goes on that line: at its start when you click on the left, at its end on the right, and next to a table into that row's first or last cell. Clicking below the text still goes to the end.
 - **Ignore Spelling and Learn Spelling** were greyed out when you right-clicked a misspelled word, unless you selected it first. Right-clicking a word with nothing selected now selects it, as on a Mac, so they work (and so do Cut, Copy and Delete). Paste from that menu still goes where you clicked rather than replacing the word.

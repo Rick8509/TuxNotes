@@ -658,7 +658,7 @@ impl BackupService {
                     "saved backup {file_name} ({size} bytes) in {}",
                     dir.display()
                 );
-                if let Err(e) = backup_folder::prune(&dir, keep) {
+                if let Err(e) = backup_folder::prune(&dir, keep, &file_name) {
                     log::warn!("could not remove old backups: {e}");
                 }
                 Ok::<_, String>(())

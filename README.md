@@ -52,7 +52,7 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 - Open text and code files from your file manager (**Open With → TuxNotes**), the terminal (`tuxnotes notes.txt`) or with `Ctrl+O`
 - Tabs, syntax colours for about 140 languages, line numbers, folding and word wrap
 - Saves safely, keeps each file's encoding and line endings, and notices changes made by other programs
-- Markdown files open as a formatted page you can edit like a note; saving changes only what you edited
+- Markdown files open as a formatted page you can edit like a note, with the pictures next to them; saving changes only what you edited
 
 ### And also
 - Export a note as Markdown or PDF, print it, and import Markdown files

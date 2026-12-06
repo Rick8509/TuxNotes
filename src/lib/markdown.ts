@@ -15,8 +15,27 @@ function md(): MarkdownManager {
   return manager;
 }
 
-/** The note as Markdown. Attachments appear as `attachment:<id>` links (the exporter rewrites them). */
+/** The heading a note's first line is written as, by how it looks in the note ("New notes
+ *  start with"): a title is the size of a level-1 heading, a heading that of a level-2 one. */
+const FIRST_LINE_LEVELS: Record<string, number> = { title: 1, heading: 2 };
+
+/** How the note's first line looks: "title" (the default), "heading" or "body". */
+const firstLineStyle = (doc: DocJSON) => (doc.attrs as { firstLine?: string | null } | undefined)?.firstLine ?? "title";
+
+/**
+ * The note as Markdown. Attachments appear as `attachment:<id>` links (the exporter rewrites
+ * them). A first line that looks like a title or a heading in the note is written as a
+ * heading (`#` / `##`), so other programs show it that way too.
+ */
 export function noteToMarkdown(doc: DocJSON): string {
+  const level = FIRST_LINE_LEVELS[firstLineStyle(doc)];
+  const [first, ...rest] = (doc.content ?? []) as JSONNode[];
+  const plainLine =
+    first?.type === "paragraph" &&
+    !!first.content?.some((c) => c.type === "text" && c.text?.trim()) &&
+    // A heading can't go over two lines.
+    !first.content.some((c) => c.type === "hardBreak");
+  if (level && plainLine) doc = { ...doc, content: [{ type: "heading", attrs: { level }, content: first.content }, ...rest] };
   return md().serialize(doc as never).replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
@@ -101,7 +120,18 @@ export function markdownToDoc(markdown: string): { doc: DocJSON; images: Pending
     return { ...node, content: out.length ? out : [{ type: "paragraph" }] };
   };
 
-  return { doc: visit({ ...parsed, type: "doc" }) as DocJSON, images };
+  return { doc: firstHeadingAsTitle(visit({ ...parsed, type: "doc" }) as DocJSON), images };
+}
+
+/** A file that starts with a level-1 or level-2 heading (as TuxNotes exports a note's title):
+ *  that becomes the note's first line, looking the same as the heading did. */
+function firstHeadingAsTitle(doc: DocJSON): DocJSON {
+  const [first, ...rest] = (doc.content ?? []) as JSONNode[];
+  const level = first?.type === "heading" ? Number(first.attrs?.level) : 0;
+  const style = Object.keys(FIRST_LINE_LEVELS).find((s) => FIRST_LINE_LEVELS[s] === level);
+  if (!style) return doc;
+  const title = { type: "paragraph", ...(first.content ? { content: first.content } : {}) };
+  return { type: "doc", ...(style === "title" ? {} : { attrs: { firstLine: style } }), content: [title, ...rest] };
 }
 
 /** Replace an imported image's `src` with its attachment (or a text fallback if it couldn't be attached). */

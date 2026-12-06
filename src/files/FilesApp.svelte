@@ -367,6 +367,7 @@
           {#key `${viewTab.id}:${reloads[viewTab.id] ?? 0}`}
             <MarkdownPage
               bind:this={markdownPage}
+              fileId={viewTab.id}
               text={codeView?.getText(viewTab.id) ?? viewTab.file.text}
               readOnly={viewTab.file.readOnly}
               onchange={(markdown) => viewTab && codeView?.editText(viewTab.id, markdown)}

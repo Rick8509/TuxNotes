@@ -4,16 +4,24 @@
 //! Paths only come from places the user chose: the command line / "Open With"
 //! (`tuxnotes file.txt`), the Open dialog, and files dropped on the Files window. Each
 //! gets an id, and the page refers to files only by id, so it can't read (or later save)
-//! anything the user didn't open.
+//! anything the user didn't open. The one exception: pictures an opened Markdown file
+//! shows (`markdown_picture`), and only files that really are pictures.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::http::{Response, StatusCode, header};
+use tauri::{
+    AppHandle, Emitter, Manager, UriSchemeContext, WebviewUrl, WebviewWindowBuilder, Window,
+    WindowEvent,
+};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
+use tuxnotes_core::attachments::{MAX_ATTACHMENT_BYTES, sniff_image};
+
+use crate::attachments::percent_decode;
 
 /// Label of the Files window.
 pub const FILES_WINDOW: &str = "files";
@@ -238,6 +246,66 @@ fn io_reason(e: &std::io::Error) -> String {
         std::io::ErrorKind::PermissionDenied => "you don't have permission to read it".into(),
         _ => e.to_string(),
     }
+}
+
+// ----------------------------------------------------------------- pictures
+
+/// The picture a Markdown file shows with `![…](src)`, `src` as written in the file: a path
+/// from the file's folder, with spaces and the like percent-encoded (`my%20pictures/a.png`).
+/// Folders above it are fine (`../images/a.png`, as READMEs in a docs folder use); absolute
+/// paths and web addresses aren't. Only a file whose contents are a picture (PNG, JPEG, GIF,
+/// WebP, AVIF, BMP) is returned, with its type, so a Markdown file can't make TuxNotes show
+/// any other kind of file.
+pub fn markdown_picture(markdown_file: &Path, src: &str) -> Option<(Vec<u8>, &'static str)> {
+    let src = percent_decode(src.trim());
+    if src.is_empty() || src.contains('\0') || src.contains("://") || Path::new(&src).has_root() {
+        return None;
+    }
+    let path = markdown_file.parent()?.join(&src);
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_ATTACHMENT_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let mime = sniff_image(&bytes)?;
+    Some((bytes, mime))
+}
+
+/// `mdpicture://localhost/<file id>%2F<src>`: a picture that a Markdown file open in the
+/// Files window shows (see `markdown_picture`; the page asks for it with the file's id).
+pub fn handle_picture_protocol<R: tauri::Runtime>(
+    ctx: UriSchemeContext<'_, R>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    let path = percent_decode(request.uri().path().trim_start_matches('/'));
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve_picture(&app, &path)));
+}
+
+fn serve_picture<R: tauri::Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
+    let found = path.split_once('/').and_then(|(id, src)| {
+        let file = app.state::<OpenFiles>().path(id)?;
+        markdown_picture(&file, src)
+    });
+    let Some((bytes, mime)) = found else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .expect("static response");
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header("X-Content-Type-Options", "nosniff")
+        .header(
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox",
+        )
+        // The picture may be changed by other programs: ask again each time.
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(bytes)
+        .expect("picture response")
 }
 
 // ------------------------------------------------------------------ writing
@@ -608,6 +676,42 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn markdown_files_show_the_pictures_next_to_them_and_nothing_else() {
+        let dir = temp_dir("pictures");
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::create_dir_all(dir.join("Trip files")).unwrap();
+        fs::create_dir_all(dir.join("images")).unwrap();
+        fs::write(dir.join("Trip files/sunset.png"), png).unwrap();
+        fs::write(dir.join("images/logo.png"), png).unwrap();
+        fs::write(dir.join("secret.txt"), b"not a picture").unwrap();
+        fs::write(dir.join("fake.png"), b"not a picture either").unwrap();
+        let trip = dir.join("Trip.md");
+        let readme = dir.join("docs/README.md");
+        let shown = |md: &Path, src: &str| markdown_picture(md, src).map(|(_, mime)| mime);
+
+        // As TuxNotes exports a note (b18): spaces written as %20.
+        assert_eq!(shown(&trip, "Trip%20files/sunset.png"), Some("image/png"));
+        assert_eq!(shown(&trip, "Trip files/sunset.png"), Some("image/png"));
+        assert_eq!(shown(&trip, "./images/logo.png"), Some("image/png"));
+        assert_eq!(shown(&readme, "../images/logo.png"), Some("image/png"));
+        assert_eq!(markdown_picture(&trip, "images/logo.png").unwrap().0, png);
+
+        // Only pictures, by their contents.
+        assert_eq!(shown(&trip, "secret.txt"), None);
+        assert_eq!(shown(&trip, "fake.png"), None);
+        // No absolute paths or web addresses; nothing that isn't there.
+        let absolute = dir.join("images/logo.png").display().to_string();
+        assert_eq!(shown(&trip, &absolute), None);
+        assert_eq!(shown(&trip, "file:///etc/hosts"), None);
+        assert_eq!(shown(&trip, "https://example.com/logo.png"), None);
+        assert_eq!(shown(&trip, "images"), None);
+        assert_eq!(shown(&trip, "images/missing.png"), None);
+        assert_eq!(shown(&trip, ""), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

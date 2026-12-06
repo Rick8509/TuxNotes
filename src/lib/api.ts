@@ -3,7 +3,7 @@
 // When the UI runs in a normal browser (`npm run dev` without Tauri), calls go to
 // an in-memory mock so the interface can be developed without building Rust.
 
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   FileEntry,
@@ -113,6 +113,16 @@ export const api = {
   // Files window (text and code files, see src-tauri/src/files.rs)
   takePendingFiles: () => call<FileEntry[]>("take_pending_files"),
   readTextFile: (id: string) => call<TextFile>("read_text_file", { id }),
+  /** Where the page loads a picture that Markdown file `fileId` shows (`src` as written in
+   *  the file), or null when it isn't a path from the file's folder (a web address, an
+   *  absolute path…): those aren't shown. Whatever isn't a picture fails to load. */
+  markdownPictureUrl: async (fileId: string, src: string): Promise<string | null> => {
+    const path = src.trim();
+    if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path) || /^[\\/]/.test(path)) return null;
+    if (!isTauri) return (await import("./mock")).mockMarkdownPictureUrl(fileId, path);
+    // The id and the path in one segment: mdpicture://localhost/<id>%2F<path>
+    return convertFileSrc(`${fileId}/${path}`, "mdpicture");
+  },
   /** Pick files and open them in the Files window. Returns how many were chosen. */
   openFileDialog: () => call<number>("open_file_dialog"),
   fileStatus: (id: string) => call<FileStatus>("file_status", { id }),

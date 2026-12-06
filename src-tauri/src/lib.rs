@@ -76,6 +76,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // Serves note images/files to the editor by id (see attachments.rs).
         .register_asynchronous_uri_scheme_protocol("attachment", attachments::handle_protocol)
+        // Pictures in Markdown files open in the Files window (see files.rs).
+        .register_asynchronous_uri_scheme_protocol("mdpicture", files::handle_picture_protocol)
         .on_window_event(files::on_window_event)
         .setup(move |app| {
             app.manage(files::OpenFiles::default());

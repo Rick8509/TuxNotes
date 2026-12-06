@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { JSONContent } from "@tiptap/core";
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { contentExtensions } from "../lib/editor/content";
 import { parseMarkdownPage, serializeMarkdownPage } from "./markdownBlocks";
 
 const roundTrip = (text: string) => {
@@ -119,6 +120,18 @@ describe("Markdown files: formatted view without rewriting", () => {
     const [h4, h6, p] = page.doc.content!;
     expect([h4.attrs?.level, h6.attrs?.level]).toEqual([4, 6]);
     expect(p.content?.find((n) => n.type === "image")?.attrs).toMatchObject({ src: "cat.png", alt: "cat" });
+  });
+
+  it("puts a picture that's alone on its line in a line, so the page is valid (b18)", () => {
+    const schema = getSchema(contentExtensions({ markdownFile: true }));
+    for (const text of ["![a](a.png)\n", "Text\n\n![a](a.png)\n\nMore\n", "> ![a](a.png)\n", "- ![a](a.png)\n", "| x |\n|---|\n| ![a](a.png) |\n"]) {
+      const page = parseMarkdownPage(text);
+      expect(() => schema.nodeFromJSON(page.doc).check(), text).not.toThrow();
+      expect(roundTrip(text)).toBe(text);
+    }
+    expect(parseMarkdownPage("![a](a.png)\n").doc.content).toEqual([
+      { type: "paragraph", content: [{ type: "image", attrs: { src: "a.png", alt: "a", title: null } }] },
+    ]);
   });
 
   it("writes an edited block containing an image back with the image", () => {

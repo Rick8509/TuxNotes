@@ -384,11 +384,13 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const signedIn = () => backup.signedIn || fail("You're not signed in to Google Drive.");
 
 // Files window: files come from localStorage "tuxnotes-mock-files" ([{ path, text }]);
-// "Open File…" adds an example. Names ending in .bin behave like binary files, paths
+// entries with `picture` (a data: URL) instead of `text` are pictures Markdown files can
+// show, not opened. "Open File…" adds an example. Names ending in .bin behave like binary files, paths
 // under /etc/ are read-only, and Save As saves to /home/you/Documents/. Tests can
 // change or delete a file "outside TuxNotes" with __mockFileChange(path, text | null).
 type MockFile = { path: string; name: string; text: string; modified: number; exists: boolean; encoding: string };
 const mockFiles = new Map<string, MockFile>();
+const mockPictures = new Map<string, string>();
 let mockPendingFiles: string[] = [];
 let mockFilesSeeded = false;
 let mockClock = Date.now();
@@ -409,8 +411,11 @@ function seedMockFiles() {
   if (mockFilesSeeded) return;
   mockFilesSeeded = true;
   try {
-    const seed = JSON.parse(localStorage.getItem("tuxnotes-mock-files") ?? "[]") as { path: string; text: string; encoding?: string }[];
-    for (const f of seed) mockQueueFile(f.path, f.text, f.encoding);
+    const seed = JSON.parse(localStorage.getItem("tuxnotes-mock-files") ?? "[]") as { path: string; text: string; encoding?: string; picture?: string }[];
+    for (const f of seed) {
+      if (f.picture) mockPictures.set(f.path, f.picture);
+      else mockQueueFile(f.path, f.text, f.encoding);
+    }
   } catch {
     /* no seed */
   }
@@ -430,6 +435,24 @@ function mockTextFile(id: string) {
     size: f.text.length,
     modified: f.modified,
   };
+}
+/** A picture next to an open Markdown file (see api.markdownPictureUrl); one that isn't
+ *  there gets a URL that fails to load, as in the app. */
+export function mockMarkdownPictureUrl(fileId: string, src: string): string {
+  seedMockFiles();
+  const file = mockFiles.get(fileId);
+  let rel = src;
+  try {
+    rel = decodeURIComponent(src);
+  } catch {
+    /* as written */
+  }
+  const parts = (file?.path ?? "").split("/").slice(0, -1);
+  for (const part of rel.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return (file && mockPictures.get(parts.join("/"))) || "data:,";
 }
 (globalThis as { __mockFileChange?: unknown }).__mockFileChange = (path: string, text: string | null) => {
   const f = [...mockFiles.values()].find((x) => x.path === path);

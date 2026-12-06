@@ -437,17 +437,30 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let csp = config["app"]["security"]["csp"].as_str().unwrap();
-        let connect = csp
-            .split(';')
-            .map(str::trim)
-            .find_map(|d| d.strip_prefix("connect-src "))
-            .expect("a connect-src rule");
-        let sources: Vec<&str> = connect.split_whitespace().collect();
+        let rule = |name: &str| {
+            csp.split(';')
+                .map(str::trim)
+                .find_map(|d| d.strip_prefix(name)?.strip_prefix(' '))
+                .unwrap_or_else(|| panic!("no {name} rule"))
+                .split_whitespace()
+                .collect::<Vec<_>>()
+        };
+        let connect = rule("connect-src");
         for needed in ["'self'", "ipc:", "http://ipc.localhost"] {
             assert!(
-                sources.contains(&needed),
-                "connect-src lacks {needed}: {connect}"
+                connect.contains(&needed),
+                "connect-src lacks {needed}: {connect:?}"
             );
+        }
+        // Pictures in notes, and in Markdown files in the Files window (b18).
+        let img = rule("img-src");
+        for needed in [
+            "attachment:",
+            "http://attachment.localhost",
+            "mdpicture:",
+            "http://mdpicture.localhost",
+        ] {
+            assert!(img.contains(&needed), "img-src lacks {needed}: {img:?}");
         }
     }
 

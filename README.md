@@ -30,7 +30,7 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 ### Write
 - Titles, headings, **bold**, *italic*, underline, strikethrough, quotes, links and dividers
 - Checklists that move ticked items to the bottom, plus bulleted and numbered lists
-- Collapsible sections: hide everything under a heading with the arrow next to it
+- Collapsible sections: select lines and choose Aa → Collapsible; the arrow beside the first line hides the rest
 - Tables: add and remove rows and columns, merge cells, resize columns
 - Code blocks with colours for about 35 languages and a Copy button
 - **Slash commands**: type `/` to insert a heading, checklist, table, picture, today's date and more

@@ -87,7 +87,7 @@ class AppState {
   /** Bumped to open the find bar in the open note (Ctrl+F in the editor). */
   findInNoteTick = $state(0);
   /** Collapse or expand sections of the open note (the command palette asks the editor). */
-  sectionRequest = $state<{ action: "toggle" | "collapse" | "expand" } | null>(null);
+  sectionRequest = $state<{ action: "make" | "remove" | "toggle" | "collapse" | "expand" } | null>(null);
   /** Show the inline "new folder" field in the sidebar. */
   creatingFolder = $state(false);
   /** Where the folder being created goes (null = top level). */

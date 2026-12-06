@@ -126,7 +126,11 @@
     },
     {
       group: "Sections",
-      items: [["Collapse or expand a section", "Click the arrow left of its heading"]],
+      items: [
+        ["Make lines collapsible (the first is the title)", "Select them, then Aa → Collapsible"],
+        ["Collapse or expand a section", "Click the arrow left of its title"],
+        ["Make it ordinary lines again", "Backspace at the start of the title"],
+      ],
     },
     {
       group: "Checklists",

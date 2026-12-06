@@ -7,6 +7,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { FileNode, ImageNode } from "./attachmentNodes";
 import { CodeBlock } from "./codeBlock";
+import { Collapsible } from "./collapsible";
 
 /**
  * The note document. `firstLine` records how a note's first line looks, chosen by
@@ -86,6 +87,6 @@ export function contentExtensions(options: { markdownFile?: boolean } = {}) {
     TaskItem.configure({ nested: true }),
     // Tab / Shift+Tab move between cells; Tab in the last cell adds a row.
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60 } }),
-    ...(md ? [MarkdownImage] : [ImageNode, FileNode]),
+    ...(md ? [MarkdownImage] : [ImageNode, FileNode, Collapsible]),
   ];
 }

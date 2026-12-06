@@ -20,6 +20,7 @@ All notable changes to TuxNotes are listed here.
 - **Undo after a slash command** went back in several steps: first the command, then the typed "/check" came back with its menu, then it went. Now one Ctrl+Z goes straight back to how the line was before the "/", and the next one undoes what you did before that. Redo brings the command back. Text typed straight after a command is its own undo step.
 - **Clicking a link** opened it in the web browser and showed the link menu at the same time, though only Ctrl+click is meant to open links. A plain click now just shows the menu (Open · Edit · Remove), and Shift+click selects text as usual. Ctrl+click or a middle-click opens the link. The same goes for links in Markdown files in the Files window.
 - **Dragging a picture or file from Files** (or the desktop) onto a note put the file's address in the note, such as `file:///home/you/Pictures/photo.jpg`, instead of attaching it. It's now attached where you drop it, as it is when you paste it or use the paperclip: pictures show in the note, other files as file items, several at once too. Dropping a folder says only files can be attached.
+- **Rotate Left / Rotate Right** on a picture, and **Done** in **Edit Image…**, failed with "No file data was received." The window's security rules blocked the route the app uses to pass picture data, so the app fell back to one that can't carry it. That route is allowed now, and picture data is also accepted the other way, so a blocked route can't break this again.
 
 ## 0.2.0 - 2026-11-27
 

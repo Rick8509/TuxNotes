@@ -1,6 +1,7 @@
 //! Attachments in the app: the `attachment://` protocol that serves files to the editor,
 //! and the commands to add, open and save them. Storage rules live in tuxnotes-core.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -102,11 +103,27 @@ pub(crate) fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Add pasted or dropped file data. The bytes arrive as the raw request body; the note id,
+/// The file data sent to `add_attachment`. Normally it's the raw request body. If Tauri's
+/// own route for that is ever blocked (it was, by the window's security rules: b12, b13),
+/// Tauri quietly sends everything another way, where the bytes come as a JSON list of
+/// numbers: accepted too, so pictures still save, just more slowly.
+fn body_bytes(body: &InvokeBody) -> Option<Cow<'_, [u8]>> {
+    match body {
+        InvokeBody::Raw(bytes) => Some(Cow::Borrowed(bytes)),
+        InvokeBody::Json(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map(Cow::Owned),
+        InvokeBody::Json(_) => None,
+    }
+}
+
+/// Add pasted or dropped file data. The bytes arrive as the request body; the note id,
 /// file name and type come in `x-note-id`, `x-filename` and `x-mime` headers (percent-encoded).
 #[tauri::command]
 pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<Attachment> {
-    let InvokeBody::Raw(bytes) = request.body() else {
+    let Some(bytes) = body_bytes(request.body()) else {
         return Err("No file data was received.".into());
     };
     let header = |name: &str| {
@@ -124,7 +141,7 @@ pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdRe
             header("x-note-id").as_deref(),
             &header("x-filename").unwrap_or_default(),
             &header("x-mime").unwrap_or_default(),
-            bytes,
+            &bytes,
         )
         .map_err(err)
 }
@@ -387,7 +404,52 @@ pub async fn save_attachment_as(app: AppHandle, id: String) -> CmdResult<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{body_bytes, percent_decode};
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn file_data_arrives_raw_or_as_a_list_of_numbers() {
+        let raw = InvokeBody::Raw(vec![137, 80, 78, 71]);
+        assert_eq!(body_bytes(&raw).as_deref(), Some(&[137u8, 80, 78, 71][..]));
+        let listed = InvokeBody::Json(serde_json::json!([137, 80, 78, 71]));
+        assert_eq!(
+            body_bytes(&listed).as_deref(),
+            Some(&[137u8, 80, 78, 71][..])
+        );
+        assert_eq!(
+            body_bytes(&InvokeBody::Json(serde_json::json!([]))).as_deref(),
+            Some(&[][..])
+        );
+        for not_bytes in [
+            serde_json::json!({ "0": 137 }),
+            serde_json::json!([1, 256]),
+            serde_json::json!([1, -1]),
+            serde_json::json!(["a"]),
+        ] {
+            assert!(body_bytes(&InvokeBody::Json(not_bytes)).is_none());
+        }
+    }
+
+    /// Tauri talks to the window over its own `ipc:` address. Without it in the security
+    /// rules, picture data can't be saved (rotate, Edit Image → Done: b12, b13).
+    #[test]
+    fn the_window_may_talk_to_tauri() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let connect = csp
+            .split(';')
+            .map(str::trim)
+            .find_map(|d| d.strip_prefix("connect-src "))
+            .expect("a connect-src rule");
+        let sources: Vec<&str> = connect.split_whitespace().collect();
+        for needed in ["'self'", "ipc:", "http://ipc.localhost"] {
+            assert!(
+                sources.contains(&needed),
+                "connect-src lacks {needed}: {connect}"
+            );
+        }
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

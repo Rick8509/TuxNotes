@@ -644,6 +644,39 @@ export function mockAttachFiles(noteId: string): Promise<AttachResult> {
   });
 }
 
+// Files dropped from a file manager: __mockDropFiles(x, y, files) does what the app's drop
+// catcher does (src-tauri/src/file_drop.rs): it keeps the files and says where they landed.
+// A file without `text` stands for a folder.
+let droppedFiles: { name: string; type?: string; text?: string }[] = [];
+const dropListeners = new Set<(spot: { x: number; y: number }) => void>();
+(globalThis as { __mockDropFiles?: unknown }).__mockDropFiles = (x: number, y: number, files: typeof droppedFiles) => {
+  droppedFiles = files;
+  dropListeners.forEach((listener) => listener({ x, y }));
+};
+
+export function mockOnFilesDropped(listener: (spot: { x: number; y: number }) => void): Promise<() => void> {
+  dropListeners.add(listener);
+  return Promise.resolve(() => dropListeners.delete(listener));
+}
+
+export async function mockAttachDroppedFiles(noteId: string): Promise<AttachResult> {
+  const files = droppedFiles;
+  droppedFiles = [];
+  const result: AttachResult = { attachments: [], errors: [] };
+  for (const f of files) {
+    if (f.text === undefined) {
+      result.errors.push(`“${f.name}” is a folder; only files can be attached.`);
+      continue;
+    }
+    try {
+      result.attachments.push(await mockAddAttachment(noteId, new File([f.text], f.name, { type: f.type ?? "" })));
+    } catch (e) {
+      result.errors.push(String((e as Error).message ?? e));
+    }
+  }
+  return result;
+}
+
 export async function mockOpenAttachment(id: string) {
   const entry = attachments.get(id) ?? fail("attachment not found");
   window.open(entry.url, "_blank", "noopener");

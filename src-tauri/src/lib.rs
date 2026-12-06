@@ -4,6 +4,7 @@ mod backup_service;
 mod commands;
 mod credentials;
 mod export;
+mod file_drop;
 mod files;
 mod google_client;
 mod identity;
@@ -124,6 +125,11 @@ pub fn run() {
                 attachments_dir,
             });
             app.manage(export::ImportSession::default());
+            app.manage(file_drop::DroppedFiles::default());
+            #[cfg(target_os = "linux")]
+            if let Some(main) = app.get_webview_window("main") {
+                file_drop::catch_drops(&main);
+            }
             spawn_auto_backup(app.handle().clone());
             Ok(())
         })
@@ -184,6 +190,7 @@ pub fn run() {
             attachments::open_attachment,
             attachments::attachment_image,
             attachments::save_attachment_as,
+            file_drop::attach_dropped_files,
             export::export_markdown,
             export::pick_markdown_files,
             export::import_image,

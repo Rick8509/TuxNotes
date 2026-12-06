@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { Editor, Extension, getMarkRange } from "@tiptap/core";
   import { Placeholder } from "@tiptap/extensions";
-  import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
+  import { EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
   import type { EditorView } from "@tiptap/pm/view";
   import { ChevronDown, ChevronUp, Ellipsis, LockOpen, Maximize2, Minimize2, Pin, PinOff, RotateCcw, Search, SquarePen, Trash2 } from "@lucide/svelte";
   import LockedNote from "./LockedNote.svelte";
@@ -383,6 +383,35 @@
     const next = ed.state.doc.resolve(after).nodeAfter;
     if (next?.isTextblock) ed.commands.setTextSelection(after + 1);
     else ed.chain().insertContentAt(after, { type: "paragraph" }).setTextSelection(after + 1).run();
+  }
+
+  /**
+   * Files dropped on the window from a file manager (the app catches those drops; see
+   * api.onFilesDropped). Dropped on the note's page, they're attached where they landed:
+   * on a line like a drop anywhere, beside or below the text like a click there.
+   */
+  async function attachDropped(x: number, y: number) {
+    const ed = editor;
+    const noteId = loadedId;
+    const target = document.elementFromPoint(x, y);
+    if (!ed || !noteId || !ed.isEditable || hidden || !target || !scroller.contains(target)) return;
+    const view = ed.view;
+    let pos = view.dom.contains(target) ? view.posAtCoords({ left: x, top: y })?.pos : undefined;
+    if (pos == null) {
+      const shown = [...view.dom.children].filter((el) => el.getClientRects().length);
+      const last = shown[shown.length - 1];
+      const beside = last && y < last.getBoundingClientRect().bottom ? cursorBeside(view, x, y) : null;
+      pos = beside ? beside.from : Selection.atEnd(ed.state.doc).from;
+    }
+    try {
+      const { attachments, errors } = await api.attachDroppedFiles(noteId);
+      if (attachments.length && loadedId === noteId) {
+        insertAttachments(ed, attachments.map(nodeForAttachment), Math.min(pos, ed.state.doc.content.size));
+      }
+      if (errors.length) app.showError(errors.join(" "));
+    } catch (e) {
+      app.showError(e);
+    }
   }
 
   /** Toolbar paperclip: pick files with the system file picker. */
@@ -787,7 +816,12 @@
     });
     editor = ed;
     app.readEditor = () => ({ id: loadedId, content: noteJSON(ed.state.doc) });
+    let stopDrops: (() => void) | null = null;
+    let closed = false;
+    void api.onFilesDropped(({ x, y }) => void attachDropped(x, y)).then((stop) => (closed ? stop() : (stopDrops = stop)));
     return () => {
+      closed = true;
+      stopDrops?.();
       app.readEditor = null;
       void app.flush();
       ed.destroy();

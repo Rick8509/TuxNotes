@@ -1,7 +1,7 @@
 //! Attachments in the app: the `attachment://` protocol that serves files to the editor,
 //! and the commands to add, open and save them. Storage rules live in tuxnotes-core.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::http::{Response, StatusCode, header};
@@ -10,8 +10,8 @@ use tauri::{AppHandle, Manager, State, UriSchemeContext};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
-use tuxnotes_core::Attachment;
 use tuxnotes_core::attachments::is_valid_id;
+use tuxnotes_core::{Attachment, Store};
 
 use crate::AppState;
 
@@ -132,9 +132,62 @@ pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdRe
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachResult {
-    attachments: Vec<Attachment>,
+    pub(crate) attachments: Vec<Attachment>,
     /// Files that couldn't be added (e.g. too large), as user-facing messages.
-    errors: Vec<String>,
+    pub(crate) errors: Vec<String>,
+}
+
+/// Attach files from disk to a note. What can't be attached (a folder, a file that's too
+/// large or can't be read) becomes a message in `errors`.
+pub(crate) fn add_files(
+    store: &Store,
+    dir: &Path,
+    note_id: &str,
+    paths: &[PathBuf],
+    result: &mut AttachResult,
+) {
+    for path in paths {
+        if path.is_dir() {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            result
+                .errors
+                .push(format!("“{name}” is a folder; only files can be attached."));
+            continue;
+        }
+        match store.add_attachment_from_file(dir, Some(note_id), path) {
+            Ok(a) => result.attachments.push(a),
+            Err(e) => result.errors.push(e.to_string()),
+        }
+    }
+}
+
+/// [`add_files`], off the main thread.
+pub(crate) async fn attach_paths(
+    app: AppHandle,
+    note_id: String,
+    paths: Vec<PathBuf>,
+) -> CmdResult<AttachResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let store = state.store.lock().map_err(|_| "note store unavailable")?;
+        let mut result = AttachResult {
+            attachments: Vec::new(),
+            errors: Vec::new(),
+        };
+        add_files(
+            &store,
+            &state.attachments_dir,
+            &note_id,
+            &paths,
+            &mut result,
+        );
+        Ok(result)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Show the system file picker and attach the chosen files.
@@ -157,23 +210,7 @@ pub async fn attach_files(app: AppHandle, note_id: String) -> CmdResult<AttachRe
         .into_iter()
         .filter_map(|f| f.into_path().ok())
         .collect();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let store = state.store.lock().map_err(|_| "note store unavailable")?;
-        let mut result = AttachResult {
-            attachments: Vec::new(),
-            errors: Vec::new(),
-        };
-        for path in paths {
-            match store.add_attachment_from_file(&state.attachments_dir, Some(&note_id), &path) {
-                Ok(a) => result.attachments.push(a),
-                Err(e) => result.errors.push(e.to_string()),
-            }
-        }
-        Ok(result)
-    })
-    .await
-    .map_err(err)?
+    attach_paths(app, note_id, paths).await
 }
 
 /// Paste from the system clipboard into a note: files copied in a file manager, or else
@@ -194,24 +231,7 @@ pub async fn paste_from_clipboard(app: AppHandle, note_id: String) -> CmdResult<
         };
         let dir = &state.attachments_dir;
         match clip {
-            Clip::Files(paths) => {
-                for path in paths {
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    if path.is_dir() {
-                        result
-                            .errors
-                            .push(format!("“{name}” is a folder; only files can be attached."));
-                        continue;
-                    }
-                    match store.add_attachment_from_file(dir, Some(&note_id), &path) {
-                        Ok(a) => result.attachments.push(a),
-                        Err(e) => result.errors.push(e.to_string()),
-                    }
-                }
-            }
+            Clip::Files(paths) => add_files(&store, dir, &note_id, &paths, &mut result),
             Clip::Image(png) => {
                 let a = store
                     .add_attachment(dir, Some(&note_id), "Pasted image.png", "image/png", &png)
@@ -284,7 +304,7 @@ async fn clipboard_attachable(_app: &AppHandle) -> CmdResult<Clip> {
 
 /// Local file paths from a text/uri-list (one URI per line, "#" lines are comments).
 #[cfg(target_os = "linux")]
-fn local_files(uri_list: &str) -> Vec<PathBuf> {
+pub(crate) fn local_files(uri_list: &str) -> Vec<PathBuf> {
     uri_list
         .lines()
         .map(str::trim)

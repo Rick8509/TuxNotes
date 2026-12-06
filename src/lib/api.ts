@@ -157,6 +157,18 @@ export const api = {
   /** Attach what the system clipboard holds: copied files, or else an image. */
   pasteFromClipboard: (noteId: string): Promise<AttachResult> =>
     isTauri ? call<AttachResult>("paste_from_clipboard", { noteId }) : Promise.resolve({ attachments: [], errors: [] }),
+  /**
+   * Files dropped on the notes window from a file manager: where, in page coordinates. The
+   * app catches these drops itself (src-tauri/src/file_drop.rs) because WebKitGTK gives the
+   * page only the files' addresses. Returns a function that stops listening.
+   */
+  onFilesDropped: (handler: (spot: { x: number; y: number }) => void): Promise<() => void> =>
+    isTauri
+      ? import("@tauri-apps/api/event").then(({ listen }) => listen<{ x: number; y: number }>("files-dropped", (e) => handler(e.payload)))
+      : import("./mock").then((m) => m.mockOnFilesDropped(handler)),
+  /** Attach the files of the last drop (see onFilesDropped) to a note. */
+  attachDroppedFiles: (noteId: string): Promise<AttachResult> =>
+    isTauri ? call<AttachResult>("attach_dropped_files", { noteId }) : import("./mock").then((m) => m.mockAttachDroppedFiles(noteId)),
   /** Show the file picker and attach the chosen files. */
   attachFiles: (noteId: string) =>
     isTauri ? call<AttachResult>("attach_files", { noteId }) : import("./mock").then((m) => m.mockAttachFiles(noteId)),

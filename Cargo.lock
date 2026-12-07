@@ -5401,6 +5401,7 @@ dependencies = [
  "tuxnotes-gdrive",
  "webkit2gtk",
  "wiremock",
+ "zbus 5.19.0",
  "zeroize",
 ]
 

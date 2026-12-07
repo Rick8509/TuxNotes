@@ -46,3 +46,6 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "2.0"
 gtk = "0.18"
+# Handing over to a running TuxNotes with the activation token (instance.rs); the same D-Bus
+# library and version as tauri-plugin-single-instance.
+zbus = "5.9"

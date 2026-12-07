@@ -8,6 +8,7 @@ mod file_drop;
 mod files;
 mod google_client;
 mod identity;
+mod instance;
 mod legacy_id;
 mod settings;
 mod spelling;
@@ -46,6 +47,11 @@ pub fn run() {
         return;
     }
 
+    // Already running: hand over with the desktop's permission to come to the front (b23).
+    if instance::hand_over(&context.config().identifier) {
+        return;
+    }
+
     // Files given on the command line ("Open With TuxNotes", `tuxnotes notes.txt`) open in
     // the Files window; the notes window then stays hidden until asked for.
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -56,10 +62,11 @@ pub fn run() {
         // Must be first: a second launch opens its files here, or shows the notes window.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let paths = files::paths_from_args(&args, std::path::Path::new(&cwd));
+            let token = instance::token_from_args(&args);
             if paths.is_empty() {
-                files::show_notes_window(app);
+                files::show_notes_window(app, token);
             } else {
-                files::open_paths(app, paths);
+                files::open_paths(app, paths, token);
             }
         }))
         // Remember window size, position and maximized state between launches. Not whether
@@ -82,7 +89,7 @@ pub fn run() {
         .setup(move |app| {
             app.manage(files::OpenFiles::default());
             if started_for_files {
-                files::open_paths(app.handle(), startup_files.clone());
+                files::open_paths(app.handle(), startup_files.clone(), None);
             }
             // ~/.local/share/<identifier>/notes.db and ~/.config/<identifier>/settings.json
             let data_dir = app.path().app_data_dir()?;
@@ -207,7 +214,7 @@ pub fn run() {
             if let tauri::RunEvent::Ready = event
                 && !started_for_files
             {
-                files::show_notes_window(app);
+                files::show_notes_window(app, None);
             }
         });
 }

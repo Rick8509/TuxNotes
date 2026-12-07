@@ -458,11 +458,9 @@ fn write_reason(e: &std::io::Error) -> String {
 // ----------------------------------------------------------------- windows
 
 /// Show the Files window (creating it if needed) and have it open what's queued.
-pub fn show_files_window(app: &AppHandle) {
+pub fn show_files_window(app: &AppHandle, token: Option<&str>) {
     if let Some(window) = app.get_webview_window(FILES_WINDOW) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::instance::bring_to_front(&window, token);
         let _ = app.emit("files-pending", ());
         return;
     }
@@ -480,8 +478,9 @@ pub fn show_files_window(app: &AppHandle) {
     }
 }
 
-/// Open these files in the Files window.
-pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
+/// Open these files in the Files window. `token`: the desktop's permission to bring it to
+/// the front, from a second start of TuxNotes (instance.rs).
+pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>, token: Option<&str>) {
     if paths.is_empty() {
         return;
     }
@@ -489,15 +488,13 @@ pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
     for path in paths {
         files.queue(path);
     }
-    show_files_window(app);
+    show_files_window(app, token);
 }
 
 /// Show the notes window (it may be hidden, or closed while files stayed open).
-pub fn show_notes_window(app: &AppHandle) {
+pub fn show_notes_window(app: &AppHandle, token: Option<&str>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::instance::bring_to_front(&window, token);
         return;
     }
     let Some(config) = app
@@ -530,7 +527,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
             let files: Vec<PathBuf> = paths.iter().filter(|p| p.is_file()).cloned().collect();
-            open_paths(app, files);
+            open_paths(app, files, None);
         }
         WindowEvent::Destroyed => {
             if let Some(main) = app.get_webview_window("main")
@@ -582,7 +579,7 @@ pub async fn open_file_dialog(app: AppHandle) -> CmdResult<usize> {
         .filter(|p| p.is_file())
         .collect();
     let count = paths.len();
-    open_paths(&app, paths);
+    open_paths(&app, paths, None);
     Ok(count)
 }
 

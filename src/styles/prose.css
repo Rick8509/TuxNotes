@@ -258,6 +258,13 @@
   color: var(--accent-contrast);
 }
 
+/* A selected picture or file card: the editor hides the text selection it keeps around it,
+   but its rule only covers what's inside the note. WebKitGTK also paints the selection in the
+   space beside the next item, which belongs to the note area itself: a blue band (b24). */
+.note-page .prose.ProseMirror-hideselection::selection {
+  background: transparent;
+}
+
 /* ----------------------------------------------------------- attachments *//* Images: natural size (at most the note's width and 75% of the window's height), or a
    chosen width in percent (the frame's width; see ImageNode). */
 .note-page .prose .note-image-frame {

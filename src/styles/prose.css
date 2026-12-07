@@ -73,11 +73,15 @@
   background: var(--bg-input);
 }
 
+/* In a narrow place (a table column) the bar stays inside the code block (b19): the language
+   menu is only as wide as the chosen name, and if that and Copy don't fit side by side, Copy
+   goes on a line of its own. */
 .note-page .prose .code-block-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 2px 6px;
   padding: 5px 8px 0;
   font-family: var(--font-ui);
   font-size: 12px;
@@ -101,6 +105,16 @@
   color: var(--text-secondary);
   font: inherit;
   cursor: default;
+}
+
+.note-page .prose .code-block-language {
+  field-sizing: content;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.note-page .prose .code-block-copy {
+  flex: none;
 }
 
 .note-page .prose .code-block-language:hover:not(:disabled),

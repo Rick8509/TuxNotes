@@ -1,6 +1,6 @@
-// Spelling underlines for text already in a note (b14): the app's web engine (WebKit) checks only
-// typed words, so a moment after a note opens TuxNotes steps an invisible cursor through its
-// words. Chrome checks all text itself, so the test calls itself WebKit (its browser ID) to
+// Spelling underlines for text already in a note (b14) and pasted text (b27): the app's web
+// engine (WebKit) checks only typed words, so a moment after a note opens, or after a paste,
+// TuxNotes steps an invisible cursor through the words. Chrome checks all text itself, so the test calls itself WebKit (its browser ID) to
 // make TuxNotes do it, and follows it through the editor's data-spell-recheck mark.
 // Checked: only the open note, once, 1.5 s after opening; nothing in the note changes; the
 // cursor and focus stay where they were; typing stops it and goes where you typed; nothing
@@ -33,6 +33,22 @@ const focused = () => page.evaluate(() => { const a = document.activeElement; re
 /** The note's lines after its title. */
 const lines = () => page.$$eval(".prose > p", (ps) => ps.slice(1).map((p) => p.textContent));
 const openNote = async (id) => { await page.click(`.note[data-id="${id}"]`); await sleep(100); };
+/** Paste plain text where the cursor is (in the editor matching `where`). */
+const paste = (text, where = ".note-page .prose") => page.evaluate((text, where) => {
+  const dt = new DataTransfer();
+  dt.setData("text/plain", text);
+  document.querySelector(where).dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}, text, where);
+/** The cursor at the end of the last line (or of the line `index`). */
+const cursorAtEnd = (where = ".note-page .prose", index = -1) => page.evaluate((where, index) => {
+  const ps = document.querySelectorAll(`${where} > p`);
+  const r = document.createRange();
+  r.selectNodeContents(ps[index < 0 ? ps.length + index : index]);
+  r.collapse(false);
+  document.querySelector(where).focus();
+  getSelection().removeAllRanges();
+  getSelection().addRange(r);
+}, where, index);
 
 const seed = (prefs) => page.evaluate((prefs) => {
   localStorage.clear();
@@ -70,6 +86,15 @@ const after = await saved("sp");
 check("…and the note isn't changed, nor its edited date", JSON.stringify(after) === JSON.stringify(before), after.updatedAt + " vs " + before.updatedAt);
 await sleep(2000);
 check("…once: it doesn't run again by itself", JSON.stringify(await status()) === JSON.stringify({ state: "done", words: 8 }), JSON.stringify(await status()));
+
+// Pasting (b27): the lines with pasted text are checked after the same quiet moment
+await cursorAtEnd(); await sleep(100);
+await page.keyboard.press("Enter"); await sleep(100);
+await paste("pastedd wordz heere"); await sleep(600);
+await paste(" morre"); await sleep(900);
+check("pasting: checking waits for a quiet moment after the last paste (b27)", (await status()).state === "waiting", JSON.stringify(await status()));
+check("…then checks only the line with the pasted text, once for both pastes", (await waitFor("done")) && (await status()).words === 8 + 4, JSON.stringify(await status()));
+check("…which is in the note as pasted", (await lines()).at(-1) === "pastedd wordz heere morre", JSON.stringify(await lines()));
 
 // Moving through notes quickly: only the one you stop on is checked
 await openNote("lg"); await sleep(400);
@@ -143,10 +168,12 @@ await page.goto(BASE + "/", { waitUntil: "load" }); await sleep(700);
 await openNote("sp");
 await sleep(2500);
 check("spell checking off: nothing is checked", (await status()).state === "idle", JSON.stringify(await status()));
+await cursorAtEnd(); await paste(" pastedd"); await sleep(2000);
+check("…nor pasted text", (await status()).state === "idle", JSON.stringify(await status()));
 await page.click('button[aria-label="Settings"]'); await sleep(300);
 await page.evaluate(() => [...document.querySelectorAll(".window .row")].find((r) => r.textContent.includes("Check spelling while typing")).querySelector("input").click());
 await page.keyboard.press("Escape"); await sleep(200);
-check("turning it on checks the open note", (await waitFor("done", 5000)) && (await status()).words === 8, JSON.stringify(await status()));
+check("turning it on checks the open note (with the word pasted while it was off)", (await waitFor("done", 5000)) && (await status()).words === 9, JSON.stringify(await status()));
 
 // The Files window: a Markdown file's page is checked too
 await page.evaluate(() => localStorage.setItem("tuxnotes-mock-files", JSON.stringify([{ path: "/home/you/Documents/todo.md", text: "# Todoo\n\nBuyy some breadd.\n\n```\nnot chekced\n```\n" }])));
@@ -159,6 +186,8 @@ let fs = await filesStatus();
 check("the Files window's Markdown page waits a moment too", fs.state === "waiting", JSON.stringify(fs));
 await sleep(2500); fs = await filesStatus();
 check("…then checks the page's words (not the code)", fs.state === "done" && fs.words === 4, JSON.stringify(fs));
+await cursorAtEnd(".md-page .prose", 0); await paste(" pastedd textt", ".md-page .prose"); await sleep(2500); fs = await filesStatus();
+check("…and the line with text pasted into it (b27)", fs.state === "done" && fs.words === 4 + 5, JSON.stringify(fs));
 
 // Chrome itself: never (it checks all text by itself)
 const chrome = await b.newPage();

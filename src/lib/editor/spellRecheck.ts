@@ -5,6 +5,8 @@
 // So a moment after a note opens (and after spell checking is turned on or its languages
 // change), this steps an invisible cursor through the note's words, pausing after each one so
 // WebKit checks the word the cursor just left. Then it puts the cursor back where it was.
+// Pasted text isn't checked by WebKit either: the lines with pasted text get the same, after
+// the same quiet moment (b27).
 // - Only the note on screen, once. Nothing while no note is open or the window is hidden.
 // - It waits RECHECK_DELAY first, so moving through the note list doesn't check every note.
 // - Any key, click or edit stops it at once; it carries on after the same quiet moment.
@@ -12,7 +14,7 @@
 // Chrome checks all text by itself, so this only runs in WebKit.
 
 import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { getSections } from "./sections";
 
@@ -40,6 +42,22 @@ export function screenFirst(blocks: readonly { top: number; bottom: number }[], 
   const above: number[] = [];
   blocks.forEach((b, i) => (b.bottom <= screen.top ? above : b.top >= screen.bottom ? below : on).push(i));
   return [...on, ...below, ...above];
+}
+
+/** Where `tr` changed the note, in the note as it is after it (null: nothing changed). */
+export function changedRange(tr: Transaction): { from: number; to: number } | null {
+  let from = -1;
+  let to = -1;
+  tr.mapping.maps.forEach((map, i) => {
+    const after = tr.mapping.slice(i + 1);
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      const start = after.map(newStart, -1);
+      const end = after.map(newEnd, 1);
+      from = from < 0 ? start : Math.min(from, start);
+      to = Math.max(to, end);
+    });
+  });
+  return from < 0 ? null : { from, to };
 }
 
 /** What a user does that stops a check in progress (and pushes back one that's waiting). */
@@ -97,8 +115,10 @@ const shown = (text: Text) => !!text.parentElement && text.parentElement.getClie
 type Status = "waiting" | "running" | "done";
 
 class Recheck {
-  /** Checking is wanted (it's waiting for its moment, or was stopped before the end). */
-  private pending = false;
+  /** The whole note is to be checked (it's waiting for its moment, or was stopped before the end). */
+  private wholeNote = false;
+  /** Pasted text still to be checked: where it is in the note (b27). */
+  private pastes: { from: number; to: number }[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The check in progress, if any. */
   private run: object | null = null;
@@ -122,6 +142,17 @@ class Recheck {
     view.dom.ownerDocument.addEventListener("visibilitychange", this.onVisibility);
   }
 
+  /** Something is waiting to be checked. */
+  private get pending() {
+    return this.wholeNote || this.pastes.length > 0;
+  }
+
+  /** Nothing to check (any more). */
+  private drop() {
+    this.wholeNote = false;
+    this.pastes = [];
+  }
+
   /** Check the note (again) after the quiet moment. `fresh`: from the start. */
   schedule(fresh: boolean) {
     if (fresh) {
@@ -130,8 +161,25 @@ class Recheck {
       this.foldedLeft = false;
     }
     this.stop();
-    this.pending = true;
+    this.wholeNote = true;
     this.arm();
+  }
+
+  /** The note changed: pasted text gets checked after the quiet moment (b27), and the places
+   *  of pasted text still to be checked follow the edits. */
+  changed(transactions: readonly Transaction[]) {
+    let pasted = false;
+    for (const tr of transactions) {
+      if (!tr.docChanged) continue;
+      this.pastes = this.pastes.map((r) => ({ from: tr.mapping.map(r.from, 1), to: tr.mapping.map(r.to, -1) })).filter((r) => r.to > r.from);
+      if (tr.getMeta("uiEvent") !== "paste") continue;
+      const range = changedRange(tr);
+      if (range && range.to > range.from) {
+        this.pastes.push(range);
+        pasted = true;
+      }
+    }
+    if (pasted && !this.run) this.arm();
   }
 
   /** The editor's state changed: an edit or a moved cursor stops a check in progress. */
@@ -145,15 +193,15 @@ class Recheck {
       // cursor back once this update is over.
       this.stop(true);
       this.arm();
-    } else if (!this.pending && this.foldedLeft && getSections(prev)?.collapsed !== getSections(this.view.state)?.collapsed) {
+    } else if (!this.wholeNote && this.foldedLeft && getSections(prev)?.collapsed !== getSections(this.view.state)?.collapsed) {
       // A section was unfolded (or folded): check the text that's shown now.
-      this.pending = true;
+      this.wholeNote = true;
       this.arm();
     }
   }
 
   destroy() {
-    this.pending = false;
+    this.drop();
     clearTimeout(this.timer);
     this.stop();
     for (const type of ACTIVITY) this.win.removeEventListener(type, this.onActivity, true);
@@ -187,7 +235,7 @@ class Recheck {
     clearTimeout(this.timer);
     if (!this.pending) return;
     if (!this.wanted()) {
-      this.pending = false;
+      this.drop();
       this.setStatus(null);
       return;
     }
@@ -200,9 +248,11 @@ class Recheck {
   private start() {
     if (!this.pending || this.run) return;
     if (!this.wanted() || this.view.dom.ownerDocument.visibilityState === "hidden") return this.arm();
-    this.pending = false;
     // A note you can't edit (in Recently Deleted) isn't spell-checked at all.
-    if (!this.view.editable) return this.setStatus(null);
+    if (!this.view.editable) {
+      this.drop();
+      return this.setStatus(null);
+    }
     const run = {};
     this.run = run;
     void this.check(run);
@@ -212,7 +262,6 @@ class Recheck {
   private stop(duringUpdate = false) {
     if (!this.run) return;
     this.run = null;
-    this.pending = true;
     this.putBack(duringUpdate);
   }
 
@@ -229,30 +278,62 @@ class Recheck {
     watcher(view)?.disconnectSelection();
     // (Also hides the cursor: prose.css.)
     this.setStatus("running");
-    this.foldedLeft = false;
-    for (const block of this.blocks()) {
-      for (const text of textIn(block)) {
-        if (this.done.has(text)) continue;
-        if (!shown(text)) {
-          this.foldedLeft = true;
-          continue;
-        }
-        for (const end of wordEnds(text.data)) {
-          if (!text.isConnected) break;
-          sel.collapse(text, end);
-          // (Again: an engine that moves the focus into the note lets the editor listen again.)
-          watcher(view)?.disconnectSelection();
-          this.words++;
-          // WebKit checks the word the cursor left once the page has a moment.
-          await this.pause();
-          if (this.run !== run) return;
-        }
-        this.done.add(text);
+    // Pasted text first: every word in its lines (b27).
+    if (this.pastes.length) {
+      for (const block of this.pastedLines()) {
+        for (const text of textIn(block)) if (shown(text) && !(await this.step(text, sel, run))) return;
       }
+      this.pastes = [];
+    }
+    if (this.wholeNote) {
+      this.foldedLeft = false;
+      for (const block of this.blocks()) {
+        for (const text of textIn(block)) {
+          if (this.done.has(text)) continue;
+          if (!shown(text)) {
+            this.foldedLeft = true;
+            continue;
+          }
+          if (!(await this.step(text, sel, run))) return;
+        }
+      }
+      this.wholeNote = false;
     }
     this.run = null;
     this.putBack();
     this.setStatus("done");
+  }
+
+  /** Step the invisible cursor through the words of `text`. False: checking was stopped. */
+  private async step(text: Text, sel: Selection, run: object): Promise<boolean> {
+    for (const end of wordEnds(text.data)) {
+      if (!text.isConnected) break;
+      sel.collapse(text, end);
+      // (Again: an engine that moves the focus into the note lets the editor listen again.)
+      watcher(this.view)?.disconnectSelection();
+      this.words++;
+      // WebKit checks the word the cursor left once the page has a moment.
+      await this.pause();
+      if (this.run !== run) return false;
+    }
+    this.done.add(text);
+    return true;
+  }
+
+  /** The lines with pasted text in them. */
+  private pastedLines(): Element[] {
+    const { view } = this;
+    const { doc } = view.state;
+    const lines: Element[] = [];
+    for (const { from, to } of this.pastes) {
+      doc.nodesBetween(Math.max(0, from), Math.min(to, doc.content.size), (node, pos) => {
+        if (!node.isTextblock) return true;
+        const dom = view.nodeDOM(pos);
+        if (dom instanceof Element && !lines.includes(dom)) lines.push(dom);
+        return false;
+      });
+    }
+    return lines;
   }
 
   /** The note's blocks, those on screen first. */
@@ -336,6 +417,9 @@ export const SpellRecheck = Extension.create<{ enabled: () => boolean }>({
   name: "spellRecheck",
   addOptions() {
     return { enabled: () => true };
+  },
+  onTransaction({ transaction, appendedTransactions }) {
+    checks.get(this.editor.view)?.changed([transaction, ...appendedTransactions]);
   },
   addProseMirrorPlugins() {
     const { enabled } = this.options;

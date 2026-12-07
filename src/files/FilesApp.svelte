@@ -6,6 +6,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { ChevronDown, CircleAlert, FileCode, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
   import { api, errorText, isTauri } from "../lib/api";
+  import { isTab } from "../lib/keys";
   import { CHANGED_ON_DISK, UNMAPPABLE } from "../lib/types";
   import FilesDialog, { type DialogButton, type DialogRequest } from "./FilesDialog.svelte";
   import type { FileTab } from "./files.svelte";
@@ -235,9 +236,9 @@
     } else if (key === "w" && !e.shiftKey) {
       e.preventDefault();
       if (files.activeId) void closeTab(files.activeId);
-    } else if (e.key === "Tab" || e.key === "PageDown" || e.key === "PageUp") {
+    } else if (isTab(e) || e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
-      files.step(e.key === "PageUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1);
+      files.step(e.key === "PageUp" || (isTab(e) && e.shiftKey) ? -1 : 1);
     }
   }
 

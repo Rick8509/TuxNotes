@@ -68,6 +68,11 @@ await ctrl("Tab");
 check("Ctrl+Tab goes to the next tab", (await activeTab()) === "notes.txt", await activeTab());
 await ctrl("Tab", true); await ctrl("Tab", true);
 check("Ctrl+Shift+Tab goes back, wrapping around", (await activeTab()) === "hosts", await activeTab());
+// The app's web engine (WebKitGTK) reports Tab with Shift held as key "Unidentified" (b25).
+const pressedAsInTheApp = await page.evaluate(() => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", code: "Tab", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })));
+await sleep(150);
+check("…also as the app's web engine reports Ctrl+Shift+Tab (b25)", pressedAsInTheApp && (await activeTab()) === "notes.txt", await activeTab());
+await ctrl("Tab");
 await ctrl("w");
 check("Ctrl+W closes the tab", JSON.stringify(await tabs()) === JSON.stringify(["hello.py", "notes.txt"]), JSON.stringify(await tabs()));
 const notesTab = await page.evaluateHandle(() => [...document.querySelectorAll(".tab")].find((t) => t.textContent.includes("notes.txt")));

@@ -32,7 +32,8 @@ await page.evaluate(() => {
     p("After the divider"),
     { type: "codeBlock", attrs: { language: null }, content: [text("let x = 1")] },
     p("A long line " + "that wraps over several lines in the note ".repeat(8) + "and ends here."),
-    { type: "collapsible", content: [{ type: "heading", attrs: { level: 2 }, content: [text("Folded")] }, p("Folded text")] },
+    { type: "heading", attrs: { level: 2 }, content: [text("Folded")] },
+    p("Folded text"),
     { type: "heading", attrs: { level: 2 }, content: [text("Open")] },
     p("Picture goes below"),
     p(""),
@@ -125,23 +126,20 @@ check("right of its first line: the end of that line", firstEnd.line?.startsWith
 const lastEnd = await clickAt(RIGHT, long.b - lineHeight * 0.5);
 check("right of its last line: the end of the whole line", lastEnd.line?.startsWith("A long line") && lastEnd.at === "end", JSON.stringify({ ...lastEnd, line: lastEnd.line?.slice(0, 20) }));
 
-// A collapsible section: its arrow still works, and further out a click goes to its title.
-const folded = await box(".prose h2", "Folded");
+// Headings: the collapse arrow still works, and further out a click goes to the heading.
+const folded = await box(".prose > h2", "Folded");
 await page.mouse.click(folded.l - 14, folded.y); await sleep(250);
-const shown = (t) => page.evaluate((t) => [...document.querySelectorAll(".prose p")].some((e) => e.textContent === t && e.getClientRects().length), t);
-check("the arrow beside a section's title still collapses it", !(await shown("Folded text")));
-await expect("left of the title, past its arrow: the title's start", folded.l - 60, folded.y, "Folded", "start");
+const shown = (t) => page.evaluate((t) => [...document.querySelectorAll(".prose > p")].some((e) => e.textContent === t && e.getClientRects().length), t);
+check("the arrow beside a heading still collapses its section", !(await shown("Folded text")));
+await expect("left of a heading, past its arrow: the heading's start", folded.l - 60, folded.y, "Folded", "start");
 check("…and the section stays collapsed", !(await shown("Folded text")));
-const open = await box(".prose h2", "Open");
+const open = await box(".prose > h2", "Open");
 const gap = await clickAt(RIGHT, (folded.b + open.t) / 2);
-check("between the collapsed section and the next heading: one of them, not the hidden text", ["Folded", "Open"].includes(gap.line) && gap.at === "end", JSON.stringify(gap));
-await expect("right of the collapsed title: its end", RIGHT, folded.y, "Folded", "end");
+check("between the collapsed heading and the next one: one of them, not the hidden text", ["Folded", "Open"].includes(gap.line) && gap.at === "end", JSON.stringify(gap));
+await expect("right of the collapsed heading: its end", RIGHT, folded.y, "Folded", "end");
 check("…and the section stays collapsed", !(await shown("Folded text")));
 await page.mouse.click(folded.l - 14, folded.y); await sleep(250);
 check("the arrow expands it again", await shown("Folded text"));
-const plain = await box(".prose h2", "Open");
-await expect("where the arrow would be beside a plain heading: just its start (headings don't fold)", plain.l - 14, plain.y, "Open", "start");
-check("…and nothing was hidden", await shown("Picture goes below"));
 
 const pic = await box(".prose .note-image-frame");
 await expect("left of the picture: the line before it", LEFT, pic.y, "Picture goes below", "end");

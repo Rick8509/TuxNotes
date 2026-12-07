@@ -732,20 +732,14 @@
     ed.commands.focus(visibleEnd(ed.state));
   }
 
-  /** Collapsible sections, from the ⋯ menu and the command palette. */
-  function runSectionCommand(action: "make" | "remove" | "toggle" | "collapse" | "expand") {
+  /** Collapse/expand sections, from the ⋯ menu and the command palette. */
+  function runSectionCommand(action: "toggle" | "collapse" | "expand") {
     const ed = editor;
     if (!ed || !loadedId) return;
-    if (action === "make") {
-      if (!ed.isEditable) return;
-      if (!ed.chain().focus().setCollapsible().run()) app.showInfo("Select the lines to fold, under the note's first line. The first one you select becomes the title.");
-    } else if (action === "remove") {
-      if (!ed.isEditable) return;
-      if (!ed.chain().focus().unsetCollapsible().run()) app.showInfo("Put the cursor in a collapsible section to make it ordinary lines again.");
-    } else if (action === "toggle") {
-      if (!toggleSectionAtCursor(ed.view)) app.showInfo("Put the cursor in a collapsible section to collapse it.");
+    if (action === "toggle") {
+      if (!toggleSectionAtCursor(ed.view)) app.showInfo("Put the cursor under a heading (or on it) to collapse its section.");
     } else if (!(action === "collapse" ? collapseAllSections(ed.view) : expandAllSections(ed.view))) {
-      app.showInfo("This note has no collapsible sections. To make one, select some lines and choose Aa → Collapsible.");
+      app.showInfo("This note has no headings with something under them.");
     }
   }
 

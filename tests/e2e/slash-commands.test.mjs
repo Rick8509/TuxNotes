@@ -109,10 +109,10 @@ for (let i = 0; i < 9; i++) {
   await fakeMouseMove(); await sleep(30);
   seen.push(await activeItem());
 }
-const expected = ["Title", "Heading", "Subheading", "Code Block", "Quote", "Collapsible Section", "Checklist", "Bulleted List", "Numbered List"];
+const expected = ["Title", "Heading", "Subheading", "Code Block", "Quote", "Checklist", "Bulleted List", "Numbered List", "Table"];
 check("with the mouse on the menu, ↓ still moves one item at a time", JSON.stringify(seen) === JSON.stringify(expected), JSON.stringify(seen));
 await page.mouse.move(box.x, box.y + 40); await sleep(80);
-check("…while moving the mouse still highlights the item under it", (await activeItem()) !== expected.at(-1), await activeItem());
+check("…while moving the mouse still highlights the item under it", (await activeItem()) !== "Table", await activeItem());
 await page.keyboard.press("Escape"); await sleep(80);
 await page.mouse.move(5, 5);
 await page.keyboard.press("Backspace"); await sleep(60);

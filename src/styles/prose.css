@@ -572,37 +572,18 @@
 }
 
 /* ---------------------------------------------------- collapsible sections
-   Lines made collapsible (editor/collapsible.ts): the title stays at the left, the lines
-   under it are indented, with a faint line beside them so you can see where the section
-   ends. The arrow left of the title folds them (editor/sections.ts); folding and the arrow
-   are on screen only: printing and PDF show everything. */
-.note-page .prose .collapsible {
-  position: relative;
-  padding-left: 24px;
-}
-
-.note-page .prose .collapsible > .collapsible-title {
-  position: relative;
-  margin-left: -24px;
-}
-
+   An arrow in the margin of each heading with something under it (editor/sections.ts),
+   shown on hover and while collapsed. On screen only: printing and PDF show everything. */
 @media screen {
-  .note-page .prose .collapsible.collapsed > :not(.collapsible-title) {
+  .note-page .prose > .section-hidden {
     display: none;
   }
 
-  /* The line beside what's under the title, below the arrow. */
-  .note-page .prose .collapsible.expanded::before {
-    content: "";
-    position: absolute;
-    top: 1.6em;
-    bottom: 0.3em;
-    left: -14px;
-    border-left: 1px solid var(--separator);
-    pointer-events: none;
+  .note-page .prose > .section-heading {
+    position: relative;
   }
 
-  .note-page .prose .collapsible-title::before {
+  .note-page .prose > .section-heading::before {
     content: "\203A" / "";
     position: absolute;
     top: calc((1lh - 26px) / 2);
@@ -613,43 +594,29 @@
     height: 26px;
     color: var(--text-secondary);
     font-weight: 600;
-    /* Nothing under the title yet: nothing to fold. */
-    opacity: 0.35;
+    cursor: pointer;
+    opacity: 0;
     transition:
       opacity 0.12s,
       transform 0.12s;
   }
 
-  .note-page .prose .collapsible-title.foldable::before {
-    cursor: pointer;
-    opacity: 0.75;
-  }
-
-  .note-page .prose .collapsible.expanded > .collapsible-title::before {
+  .note-page .prose > .section-heading.expanded::before {
     transform: rotate(90deg);
   }
 
-  .note-page .prose .collapsible-title.foldable:hover::before,
-  .note-page .prose .collapsible.collapsed > .collapsible-title::before {
+  .note-page .prose > .section-heading:hover::before,
+  .note-page .prose > .section-heading.collapsed::before {
     opacity: 1;
   }
 
-  .note-page .prose .collapsible.collapsed > .collapsible-title::before {
+  .note-page .prose > .section-heading.collapsed::before {
     color: var(--accent-strong);
-  }
-
-  .note-page .prose .collapsible-title.empty::after {
-    content: "Title";
-    position: absolute;
-    top: 0;
-    left: 0;
-    pointer-events: none;
-    color: var(--text-tertiary);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .note-page .prose .collapsible-title::before {
+  .note-page .prose > .section-heading::before {
     transition: none;
   }
 }

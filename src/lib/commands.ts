@@ -35,7 +35,6 @@ import {
   TextSearch,
   Trash2,
   Columns2,
-  ListCollapse,
 } from "@lucide/svelte";
 import type { Component } from "svelte";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -164,25 +163,9 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
       run: () => app.flush().then(() => (app.showNoteInfo = true)),
     },
     {
-      id: "make-collapsible",
-      title: "Make Collapsible",
-      keywords: ["fold", "collapse", "section", "toggle", "hide", "details", "selected lines"],
-      icon: ListCollapse,
-      available: visible,
-      run: () => (app.sectionRequest = { action: "make" }),
-    },
-    {
-      id: "remove-collapsible",
-      title: "Remove Collapsible",
-      keywords: ["unfold", "section", "ordinary lines", "undo collapsible"],
-      icon: ListCollapse,
-      available: visible,
-      run: () => (app.sectionRequest = { action: "remove" }),
-    },
-    {
       id: "section",
       title: "Collapse or Expand Section",
-      keywords: ["fold", "unfold", "hide", "show", "toggle", "collapsible"],
+      keywords: ["fold", "unfold", "hide", "show", "heading", "toggle"],
       icon: ChevronsDownUp,
       available: visible,
       run: () => (app.sectionRequest = { action: "toggle" }),
@@ -190,7 +173,7 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
     {
       id: "collapse-all",
       title: "Collapse All Sections",
-      keywords: ["fold all", "hide", "collapsible", "outline"],
+      keywords: ["fold all", "hide", "headings", "outline"],
       icon: ChevronsDownUp,
       available: visible,
       run: () => (app.sectionRequest = { action: "collapse" }),
@@ -198,7 +181,7 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
     {
       id: "expand-all",
       title: "Expand All Sections",
-      keywords: ["unfold all", "show", "collapsible"],
+      keywords: ["unfold all", "show", "headings"],
       icon: ChevronsUpDown,
       available: visible,
       run: () => (app.sectionRequest = { action: "expand" }),

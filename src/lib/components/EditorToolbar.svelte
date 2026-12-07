@@ -75,11 +75,6 @@
         { label: mark(editor.isActive("bulletList"), "Bulleted List"), action: () => chain().toggleBulletList().run() },
         { label: mark(editor.isActive("orderedList"), "Numbered List"), action: () => chain().toggleOrderedList().run() },
         { label: mark(editor.isActive("blockquote"), "Block Quote"), action: () => chain().toggleBlockquote().run() },
-        {
-          label: mark(editor.isActive("collapsible"), "Collapsible"),
-          action: () => chain().toggleCollapsible().run(),
-          disabled: !editor.can().toggleCollapsible(),
-        },
         { kind: "separator" },
         { label: mark(editor.isActive("bold"), "Bold"), action: () => chain().toggleBold().run() },
         { label: mark(editor.isActive("italic"), "Italic"), action: () => chain().toggleItalic().run() },

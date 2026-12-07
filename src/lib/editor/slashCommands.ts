@@ -23,7 +23,6 @@ import {
   SquareCode,
   Table,
   TextQuote,
-  ListCollapse,
 } from "@lucide/svelte";
 import type { Component } from "svelte";
 import { insertTable, isInTable } from "../tableMenu";
@@ -117,17 +116,6 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     keywords: ["blockquote", "citation", "cite"],
     hint: ">",
     run: (e) => chain(e).setBlockquote().run(),
-  },
-  {
-    id: "collapsible",
-    title: "Collapsible Section",
-    description: "This line becomes a title that folds what you write under it",
-    group: "Text",
-    icon: ListCollapse,
-    keywords: ["fold", "collapse", "toggle", "section", "hide", "details", "expand"],
-    // Not on the note's first line (its title) or in a table.
-    available: (e) => !isInTable(e) && e.can().setCollapsible(),
-    run: (e) => chain(e).setCollapsible().run(),
   },
   // ----------------------------------------------------------------- Lists
   {

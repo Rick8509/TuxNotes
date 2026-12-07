@@ -13,6 +13,12 @@
   caret-color: var(--accent);
 }
 
+/* While the note's existing text is being spell-checked, the invisible cursor stays invisible
+   (editor/spellRecheck.ts, b14). */
+.note-page [data-spell-recheck="running"] > .prose {
+  caret-color: transparent;
+}
+
 .note-page .prose > :first-child {
   margin-top: 0;
 }

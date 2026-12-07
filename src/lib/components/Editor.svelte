@@ -28,6 +28,7 @@
   import { RightClickWord } from "../editor/rightClickWord";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
+  import { SpellRecheck, recheckSpelling } from "../editor/spellRecheck";
   import { exitSuggestion } from "@tiptap/suggestion";
   import { formatEditorDate } from "../format";
   import { exportMarkdown, exportPdf, importMarkdown, printNote } from "../importExport";
@@ -153,6 +154,14 @@
   // Settings → Spelling off: no underlines in the note (WebKit's checker is off too).
   $effect(() => {
     editor?.view.dom.setAttribute("spellcheck", String(prefs.spellCheck));
+  });
+
+  // Spell checking turned on, or other languages: check the open note's text again (b14).
+  $effect(() => {
+    const on = prefs.spellCheck;
+    void JSON.stringify(prefs.spellLanguages);
+    const ed = editor;
+    if (on && ed) untrack(() => loadedId && !unsupported && recheckSpelling(ed.view));
   });
 
   // Screen readers: the note (which keeps the focus) points at the highlighted command.
@@ -774,6 +783,8 @@
         }),
         SearchHighlight,
         RightClickWord,
+        // Underlines for mistakes already in the note (b14).
+        SpellRecheck.configure({ enabled: () => prefs.spellCheck }),
         Placeholder.configure({
           // An empty note: "Start writing…". The empty line you're on: how to insert things.
           placeholder: ({ editor: e, node }) =>
@@ -848,6 +859,7 @@
 
   function loadNote(ed: Editor, note: typeof app.current) {
     const hiddenNow = !!note && note.content === null;
+    let opened = false;
     // The reload counter changes when the note was changed outside TuxNotes.
     const key = note ? `${note.id}${hiddenNow ? ":hidden" : ""}:${app.outsideReload}` : null;
     if (key !== loadedKey) {
@@ -885,9 +897,12 @@
       if (findOpen && findQuery) runFind();
       else applySearchHighlight(ed, true);
       version++;
+      opened = true;
     }
     const editable = !!note && !note.deletedAt && !unsupported && !hiddenNow;
     if (ed.isEditable !== editable) ed.setEditable(editable, false);
+    // WebKit underlines only typed words: check the text the note opened with (b14).
+    if (opened && loadedId && !unsupported) recheckSpelling(ed.view);
   }
 
   $effect(() => {

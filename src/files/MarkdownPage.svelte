@@ -6,6 +6,7 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, errorText, isTauri } from "../lib/api";
   import { contentExtensions } from "../lib/editor/content";
+  import { SpellRecheck, recheckSpelling } from "../lib/editor/spellRecheck";
   import { isOpenableUrl, linkClick } from "../lib/links";
   import { prefs } from "../lib/stores/prefs.svelte";
   import { parseMarkdownPage, serializeMarkdownPage, type MarkdownPage } from "./markdownBlocks";
@@ -52,7 +53,11 @@
     page = parseMarkdownPage(text);
     editor = new Editor({
       element,
-      extensions: contentExtensions({ markdownFile: true, pictureUrl: (src) => api.markdownPictureUrl(fileId, src) }),
+      extensions: [
+        ...contentExtensions({ markdownFile: true, pictureUrl: (src) => api.markdownPictureUrl(fileId, src) }),
+        // Underlines for mistakes already in the file (b14).
+        SpellRecheck.configure({ enabled: () => prefs.spellCheck }),
+      ],
       content: page.doc,
       editable: !readOnly,
       editorProps: {
@@ -72,11 +77,22 @@
       },
     });
     if (!readOnly) editor.commands.focus("start");
+    recheckSpelling(editor.view);
     return () => {
       flush();
       editor?.destroy();
       editor = null;
     };
+  });
+
+  // Settings → Spelling, changed while the page is open: follow it, and check the page's text
+  // when it's turned on (b14).
+  $effect(() => {
+    const on = prefs.spellCheck;
+    void JSON.stringify(prefs.spellLanguages);
+    if (!editor) return;
+    editor.view.dom.setAttribute("spellcheck", String(on));
+    if (on) recheckSpelling(editor.view);
   });
 </script>
 

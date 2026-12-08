@@ -4,6 +4,16 @@
 /** Files shown as a table (they can also be shown as text). */
 export const isTableFile = (name: string) => /\.(csv|tsv|tab)$/i.test(name);
 
+/** Excel and OpenDocument spreadsheets, shown as tables (view only). */
+export const isSpreadsheetFile = (name: string) => /\.(xlsx|xlsm|xlsb|xls|ods)$/i.test(name);
+
+/** A spreadsheet column's name: A … Z, AA … AZ, BA … */
+export function columnName(index: number): string {
+  let name = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
+}
+
 /** What separates the values, with its name for the status bar. */
 export const SEPARATORS: Record<string, string> = {
   ",": "Comma-separated",

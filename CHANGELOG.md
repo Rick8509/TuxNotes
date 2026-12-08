@@ -13,6 +13,7 @@ All notable changes to TuxNotes are listed here.
 
 ### Files window
 - **CSV and TSV files as a table.** They open as a table with the column names at the top and the rows numbered; values in quotes keep their commas and line breaks, and semicolons, tabs and bars are recognized too. Big files open and scroll quickly. **Table / Text** in the status bar (or `Ctrl+Shift+M`) switches to the text to edit it; TuxNotes remembers your choice.
+- **Excel and OpenDocument spreadsheets, to look at.** `.xlsx`, `.xls`, `.xlsm`, `.xlsb` and `.ods` files open in the Files window as a table with columns A, B, C and numbered rows, one sheet at a time, with the sheets' names below to switch between them. Formulas show the result saved in the file; formatting, charts and hidden sheets aren't shown. TuxNotes is in their **Open With** list. View only: to change one, open it in a spreadsheet app.
 
 ### Backup
 - **Keep only the latest backup.** Settings → Backup → Keep has a new choice, **Only the latest backup**, for when backups are big and several copies would fill the drive. It explains what you give up: there's no older backup to go back to. The backup just made is never the one removed, even when another computer with its clock ahead backs up into the same folder.

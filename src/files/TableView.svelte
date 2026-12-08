@@ -1,16 +1,22 @@
 <script lang="ts">
-  // A table of values (CSV and TSV files, b26), view only. Only the rows on screen are
-  // drawn, so big files open and scroll quickly. The column names and the row numbers stay
-  // in view while scrolling.
+  // A table of values (CSV and TSV files, spreadsheets; b26), view only. Only the rows on
+  // screen are drawn, so big files open and scroll quickly. The column names and the row
+  // numbers stay in view while scrolling.
   import { onMount } from "svelte";
-  import { columnCount, columnWidths, type Measure } from "./table";
+  import { columnCount, columnName, columnWidths, type Measure } from "./table";
 
   interface Props {
     rows: string[][];
-    /** The first row holds the column names. */
+    /** The first row holds the column names (CSV). */
     header?: boolean;
+    /** The columns are named A, B, C … and every row is a row (spreadsheets). */
+    letters?: boolean;
+    /** Shown when there are no rows. */
+    empty?: string;
+    /** A note under the last row. */
+    more?: string;
   }
-  let { rows, header = true }: Props = $props();
+  let { rows, header = true, letters = false, empty = "This file is empty.", more }: Props = $props();
 
   /** Height of a row (px); matches the CSS. */
   const ROW = 26;
@@ -23,25 +29,33 @@
   let top = $state(0);
   let height = $state(0);
 
-  /** Text widths in the table's font (as in the CSS below), for the column widths. A little
-   *  extra: the table's digits are all equally wide, which the measuring doesn't know. */
+  /** Text widths in the table's font (as in the CSS below), for the column widths. The
+   *  table's digits are all equally wide (so numbers line up): they're measured as zeros. */
   const canvas = document.createElement("canvas").getContext("2d");
   const fontFamily = getComputedStyle(document.body).fontFamily;
+  const fonts = [`400 13px ${fontFamily}`, `600 13px ${fontFamily}`];
+  /** The app's font loads the first time it's used; until then texts measure narrower, so
+   *  they're measured again once it's there. */
+  let fontsReady = $state(fonts.every((f) => document.fonts?.check(f) ?? true));
   let font = "";
   const measure: Measure = (text, bold) => {
     if (!canvas) return text.length * (bold ? 8.4 : 7.6);
     const wanted = `${bold ? 600 : 400} 13px ${fontFamily}`;
     if (font !== wanted) canvas.font = font = wanted;
-    return canvas.measureText(text).width * 1.05;
+    return canvas.measureText(text.replace(/[0-9]/g, "0")).width * 1.03;
   };
 
-  const head = $derived(header && rows.length ? rows[0] : null);
-  const start = $derived(head ? 1 : 0);
+  const columns = $derived(Array.from({ length: columnCount(rows) }, (_, i) => i));
+  const named = $derived(header && !letters);
+  const head = $derived(letters ? columns.map(columnName) : named && rows.length ? rows[0] : null);
+  const start = $derived(named && rows.length ? 1 : 0);
   const total = $derived(rows.length - start);
   const shown = $derived(Math.min(total, MAX_ROWS));
-  const columns = $derived(Array.from({ length: columnCount(rows) }, (_, i) => i));
   const numberWidth = $derived(Math.max(40, String(shown).length * 8 + 20));
-  const template = $derived(`${numberWidth}px ${columnWidths(rows, columns.length, { measure, header }).map((w) => `${w}px`).join(" ")}`);
+  const template = $derived.by(() => {
+    void fontsReady;
+    return `${numberWidth}px ${columnWidths(rows, columns.length, { measure, header: named }).map((w) => `${w}px`).join(" ")}`;
+  });
   const first = $derived(Math.max(0, Math.floor(top / ROW) - EXTRA));
   const last = $derived(Math.min(shown, Math.ceil((top + height) / ROW) + EXTRA));
   const visible = $derived(rows.slice(start + first, start + last));
@@ -51,17 +65,24 @@
   /** Long values and ones with line breaks show in full on hover. */
   const hover = (v: string | undefined) => (v && (v.length > 40 || v.includes("\n")) ? v : undefined);
 
-  onMount(() => scroller.focus({ preventScroll: true }));
+  onMount(() => {
+    scroller.focus({ preventScroll: true });
+    if (!fontsReady && document.fonts) {
+      Promise.all(fonts.map((f) => document.fonts.load(f)))
+        .then(() => (fontsReady = true))
+        .catch(() => {});
+    }
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex: the table scrolls with the keyboard -->
 <div class="table-scroll" bind:this={scroller} bind:clientHeight={height} onscroll={() => (top = scroller.scrollTop)} tabindex="0" role="region" aria-label="Table">
   {#if !rows.length}
-    <p class="note">This file is empty.</p>
+    <p class="note">{empty}</p>
   {:else}
     <div class="grid" role="table" aria-rowcount={total} style:--cols={template}>
       {#if head}
-        <div class="row head" role="row">
+        <div class="row head" class:letters role="row">
           <span class="num" role="presentation"></span>
           {#each columns as c (c)}
             <span class="cell" role="columnheader" title={hover(head[c])}>{head[c] ?? ""}</span>
@@ -81,7 +102,10 @@
       <div style:height="{(shown - last) * ROW}px"></div>
     </div>
     {#if shown < total}
-      <p class="note">Showing the first {shown.toLocaleString()} of {total.toLocaleString()} rows. Switch to Text to see them all.</p>
+      <p class="note">Showing the first {shown.toLocaleString()} of {total.toLocaleString()} rows.{letters ? "" : " Switch to Text to see them all."}</p>
+    {/if}
+    {#if more}
+      <p class="note">{more}</p>
     {/if}
   {/if}
 </div>
@@ -139,6 +163,12 @@
   .head .cell {
     font-weight: 600;
     background: var(--bg-sidebar);
+  }
+  /* A, B, C … as in a spreadsheet. */
+  .head.letters .cell {
+    text-align: center;
+    font-weight: 500;
+    color: var(--text-secondary);
   }
   .note {
     margin: 12px 16px;

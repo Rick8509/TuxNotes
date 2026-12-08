@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { columnCount, columnWidths, guessSeparator, isTableFile, parseDelimited } from "./table";
+import { columnCount, columnName, columnWidths, guessSeparator, isSpreadsheetFile, isTableFile, parseDelimited } from "./table";
 
 describe("isTableFile", () => {
   it("is CSV and TSV files", () => {
     expect(["a.csv", "B.CSV", "c.tsv", "d.tab"].every(isTableFile)).toBe(true);
     expect(["a.txt", "csv", "a.csv.bak", "a.md"].some(isTableFile)).toBe(false);
+  });
+});
+
+describe("spreadsheets", () => {
+  it("are Excel and OpenDocument files", () => {
+    expect(["a.xlsx", "b.XLS", "c.xlsm", "d.xlsb", "e.ods"].every(isSpreadsheetFile)).toBe(true);
+    expect(["a.csv", "a.docx", "xlsx", "a.xlsx.bak"].some(isSpreadsheetFile)).toBe(false);
+  });
+  it("name their columns A to Z, then AA, AB …", () => {
+    expect([0, 1, 25, 26, 27, 51, 52, 701, 702, 16383].map(columnName)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA", "XFD"]);
   });
 });
 

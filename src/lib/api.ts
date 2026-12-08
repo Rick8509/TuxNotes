@@ -8,6 +8,7 @@ import type {
   AppInfo,
   FileEntry,
   FileStatus,
+  Spreadsheet,
   TextFile,
   UpdateInfo,
   SpellingInfo,
@@ -113,6 +114,8 @@ export const api = {
   // Files window (text and code files, see src-tauri/src/files.rs)
   takePendingFiles: () => call<FileEntry[]>("take_pending_files"),
   readTextFile: (id: string) => call<TextFile>("read_text_file", { id }),
+  /** An Excel or OpenDocument spreadsheet's values (view only). */
+  readSpreadsheet: (id: string) => call<Spreadsheet>("read_spreadsheet", { id }),
   /** Where the page loads a picture that Markdown file `fileId` shows (`src` as written in
    *  the file), or null when it isn't a path from the file's folder (a web address, an
    *  absolute path…): those aren't shown. Whatever isn't a picture fails to load. */

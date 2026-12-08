@@ -52,7 +52,7 @@ struct Registry {
 #[derive(Default)]
 pub struct OpenFiles(Mutex<Registry>);
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
@@ -240,7 +240,7 @@ fn read_text(id: &str, path: &Path) -> CmdResult<TextFile> {
 }
 
 /// A short, plain reason for a file error.
-fn io_reason(e: &std::io::Error) -> String {
+pub(crate) fn io_reason(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::NotFound => "it no longer exists".into(),
         std::io::ErrorKind::PermissionDenied => "you don't have permission to read it".into(),
@@ -343,7 +343,7 @@ pub fn encode(text: &str, encoding: &str, line_ending: &str) -> Result<Vec<u8>, 
     })
 }
 
-fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn modified_ms(meta: &std::fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())

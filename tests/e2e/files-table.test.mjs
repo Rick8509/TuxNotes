@@ -41,6 +41,7 @@ const view = () => page.evaluate(() => {
     dirty: !!document.querySelector(".tab .close.dirty"),
   };
 });
+const nothingCut = () => page.evaluate(() => [...document.querySelectorAll(".table-scroll .cell")].filter((c) => c.scrollWidth > c.clientWidth + 1 && !c.textContent.includes("\n")).map((c) => c.textContent));
 const clickTab = (name) => page.evaluate((name) => [...document.querySelectorAll(".tab")].find((t) => t.querySelector(".name").textContent === name)?.click(), name);
 const clickSwitch = (label) => page.evaluate((label) => [...document.querySelectorAll(".view-switch button")].find((x) => x.textContent.trim() === label)?.click(), label);
 const shortcut = async () => { await page.keyboard.down("Control"); await page.keyboard.down("Shift"); await page.keyboard.press("KeyM"); await page.keyboard.up("Shift"); await page.keyboard.up("Control"); await sleep(300); };
@@ -55,6 +56,8 @@ check("…numbers line up on the right; a value with line breaks shows in full o
   return cells.find((c) => c.textContent === "1200").classList.contains("number") && !cells.find((c) => c.textContent === "Pune").classList.contains("number") && cells.find((c) => c.textContent === "two\nlines").title === "two\nlines";
 }));
 check("…and looking at it doesn't change the file", !v.dirty);
+await sleep(300);
+check("…every column wide enough for its values, also right after opening", JSON.stringify(await nothingCut()) === "[]", JSON.stringify(await nothingCut()));
 check("the table has the keyboard (arrow keys scroll it)", await page.evaluate(() => document.activeElement?.classList.contains("table-scroll")));
 
 await clickSwitch("Text"); await sleep(400);

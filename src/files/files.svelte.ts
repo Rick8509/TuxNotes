@@ -1,12 +1,16 @@
 // The Files window's tabs: text and code files opened from "Open With", the Open dialog,
-// drops or the command line (see src-tauri/src/files.rs).
+// drops or the command line (see src-tauri/src/files.rs), and spreadsheets to look at
+// (src-tauri/src/spreadsheets.rs).
 import { api, errorText } from "../lib/api";
-import type { FileEntry, FileStatus, TextFile } from "../lib/types";
+import type { FileEntry, FileStatus, Spreadsheet, TextFile } from "../lib/types";
 import type { Indentation } from "./languages";
+import { isSpreadsheetFile } from "./table";
 
 export interface FileTab extends FileEntry {
   state: "loading" | "ready" | "error";
   file?: TextFile;
+  /** A spreadsheet (instead of `file`): view only. */
+  sheet?: Spreadsheet;
   error?: string;
   /** Language for syntax colours ("Plain Text" for none), detected or picked. */
   language?: string;
@@ -47,6 +51,12 @@ class Files {
 
   async load(id: string) {
     try {
+      const name = this.tabs.find((t) => t.id === id)?.name ?? "";
+      if (isSpreadsheetFile(name)) {
+        const sheet = await api.readSpreadsheet(id);
+        this.update(id, { state: "ready", sheet, name: sheet.name, path: sheet.path, error: undefined });
+        return;
+      }
       const file = await api.readTextFile(id);
       this.update(id, { state: "ready", file, name: file.name, path: file.path, error: undefined });
     } catch (e) {

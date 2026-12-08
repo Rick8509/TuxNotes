@@ -129,6 +129,25 @@ export interface TextFile extends FileEntry {
   modified: number;
 }
 
+/** An Excel or OpenDocument spreadsheet, view only (src-tauri/src/spreadsheets.rs). */
+export interface Spreadsheet extends FileEntry {
+  size: number;
+  /** Last modified, Unix ms. */
+  modified: number;
+  sheets: SheetCells[];
+}
+
+export interface SheetCells {
+  name: string;
+  /** The values from cell A1, row by row; each row as long as its last value. */
+  rows: string[][];
+  /** Rows and columns in the sheet, to the last value. */
+  totalRows: number;
+  totalColumns: number;
+  /** Not everything is in `rows` (the sheet is too big). */
+  cut: boolean;
+}
+
 /** Where an open file stands on disk (to notice changes by other programs). */
 export interface FileStatus {
   exists: boolean;

@@ -12,6 +12,7 @@ mod instance;
 mod legacy_id;
 mod settings;
 mod spelling;
+mod spreadsheets;
 mod updates;
 
 use std::sync::Mutex;
@@ -190,6 +191,7 @@ pub fn run() {
             files::file_status,
             files::save_text_file,
             files::save_text_file_as,
+            spreadsheets::read_spreadsheet,
             spelling::spelling_info,
             spelling::set_spelling,
             updates::check_for_update,

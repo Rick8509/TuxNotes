@@ -82,7 +82,7 @@ await page.click('.tab.active .close'); await sleep(150);
 check("the × closes the last tab", (await tabs()).length === 0);
 
 // Empty window: Open File…
-check("with no files, it invites you to open one", await page.evaluate(() => document.querySelector(".empty h2")?.textContent === "Open a text or code file"));
+check("with no files, it invites you to open one", await page.evaluate(() => document.querySelector(".empty h2")?.textContent === "Open a file"));
 check("…the title is just the app's name", (await page.title()) === "TuxNotes", await page.title());
 await page.evaluate(() => [...document.querySelectorAll(".empty .btn")].find((b) => b.textContent.startsWith("Open File")).click()); await sleep(400);
 check("Open File… opens the chosen file in a tab", (await activeTab()) === "example.py" && (await lines())[0] === "def greet(name):", `${await activeTab()} ${JSON.stringify(await lines())}`);

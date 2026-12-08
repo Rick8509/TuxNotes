@@ -385,11 +385,13 @@ const signedIn = () => backup.signedIn || fail("You're not signed in to Google D
 
 // Files window: files come from localStorage "tuxnotes-mock-files" ([{ path, text }]);
 // entries with `picture` (a data: URL) instead of `text` are pictures Markdown files can
-// show, not opened; entries with `sheets` ([{ name, rows }]) are spreadsheets. "Open File…" adds an example. Names ending in .bin behave like binary files, paths
-// under /etc/ are read-only, and Save As saves to /home/you/Documents/. Tests can
-// change or delete a file "outside TuxNotes" with __mockFileChange(path, text | sheets | null).
+// show, not opened; entries with `sheets` ([{ name, rows }]) are spreadsheets, and with
+// `docx` (base64) Word documents. "Open File…" adds an example. Names ending in .bin behave
+// like binary files, paths under /etc/ are read-only, and Save As saves to
+// /home/you/Documents/. Tests can change or delete a file "outside TuxNotes" with
+// __mockFileChange(path, text | sheets | { docx } | null).
 type MockSheet = { name: string; rows: string[][] };
-type MockFile = { path: string; name: string; text: string; modified: number; exists: boolean; encoding: string; sheets?: MockSheet[] };
+type MockFile = { path: string; name: string; text: string; modified: number; exists: boolean; encoding: string; sheets?: MockSheet[]; docx?: string };
 const mockFiles = new Map<string, MockFile>();
 const mockPictures = new Map<string, string>();
 let mockPendingFiles: string[] = [];
@@ -404,19 +406,20 @@ function mockRegisterFile(path: string, text: string, encoding = "UTF-8"): strin
   }
   return id;
 }
-function mockQueueFile(path: string, text: string, encoding?: string, sheets?: MockSheet[]) {
+function mockQueueFile(path: string, text: string, encoding?: string, sheets?: MockSheet[], docx?: string) {
   const id = mockRegisterFile(path, text, encoding);
   if (sheets) mockFiles.get(id)!.sheets = sheets;
+  if (docx) mockFiles.get(id)!.docx = docx;
   if (!mockPendingFiles.includes(id)) mockPendingFiles.push(id);
 }
 function seedMockFiles() {
   if (mockFilesSeeded) return;
   mockFilesSeeded = true;
   try {
-    const seed = JSON.parse(localStorage.getItem("tuxnotes-mock-files") ?? "[]") as { path: string; text: string; encoding?: string; picture?: string; sheets?: MockSheet[] }[];
+    const seed = JSON.parse(localStorage.getItem("tuxnotes-mock-files") ?? "[]") as { path: string; text: string; encoding?: string; picture?: string; sheets?: MockSheet[]; docx?: string }[];
     for (const f of seed) {
       if (f.picture) mockPictures.set(f.path, f.picture);
-      else mockQueueFile(f.path, f.text ?? "", f.encoding, f.sheets);
+      else mockQueueFile(f.path, f.text ?? "", f.encoding, f.sheets, f.docx);
     }
   } catch {
     /* no seed */
@@ -425,7 +428,7 @@ function seedMockFiles() {
 function mockTextFile(id: string) {
   const f = mockFiles.get(id) ?? fail("That file isn't open.");
   if (!f.exists) fail(`Couldn't open “${f.name}”: it no longer exists`);
-  if (f.name.endsWith(".bin") || f.sheets) fail(`“${f.name}” isn't a text file, so TuxNotes can't show it.`);
+  if (f.name.endsWith(".bin") || f.sheets || f.docx) fail(`“${f.name}” isn't a text file, so TuxNotes can't show it.`);
   return {
     id,
     path: f.path,
@@ -456,15 +459,16 @@ export function mockMarkdownPictureUrl(fileId: string, src: string): string {
   }
   return (file && mockPictures.get(parts.join("/"))) || "data:,";
 }
-(globalThis as { __mockFileChange?: unknown }).__mockFileChange = (path: string, text: string | MockSheet[] | null) => {
+(globalThis as { __mockFileChange?: unknown }).__mockFileChange = (path: string, text: string | MockSheet[] | { docx: string } | null) => {
   const f = [...mockFiles.values()].find((x) => x.path === path);
   if (!f) return;
   if (text === null) f.exists = false;
   else if (Array.isArray(text)) Object.assign(f, { sheets: text, exists: true, modified: mockTick() });
+  else if (typeof text === "object") Object.assign(f, { docx: text.docx, exists: true, modified: mockTick() });
   else Object.assign(f, { text, exists: true, modified: mockTick() });
 };
-/** The size of a mock file: its text, or its sheets written out. */
-const mockFileSize = (f: MockFile) => (f.sheets ? JSON.stringify(f.sheets).length : f.text.length);
+/** The size of a mock file: its text, its sheets written out, or its Word document. */
+const mockFileSize = (f: MockFile) => (f.sheets ? JSON.stringify(f.sheets).length : (f.docx?.length ?? f.text.length));
 (globalThis as { __mockFileText?: unknown }).__mockFileText = (path: string) =>
   [...mockFiles.values()].find((x) => x.path === path)?.text ?? null;
 
@@ -493,6 +497,14 @@ Object.assign(handlers, {
       cut: false,
     }));
     return { id, path: f.path, name: f.name, size: mockFileSize(f), modified: f.modified, sheets };
+  },
+  // As in the app: the file's bytes (any .docx, whatever is in it).
+  read_word_file: ({ id }: Args) => {
+    const f = mockFiles.get(id as string) ?? fail("That file isn't open.");
+    if (!f.exists) fail(`Couldn't open “${f.name}”: it no longer exists`);
+    if (!/\.docx$/i.test(f.name)) fail(`“${f.name}” isn't a Word document.`);
+    const bytes = f.docx ? Uint8Array.from(atob(f.docx), (c) => c.charCodeAt(0)) : new TextEncoder().encode(f.text);
+    return bytes.buffer;
   },
   file_status: ({ id }: Args) => {
     const f = mockFiles.get(id as string) ?? fail("That file isn't open.");

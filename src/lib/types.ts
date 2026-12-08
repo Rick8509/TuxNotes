@@ -137,6 +137,16 @@ export interface Spreadsheet extends FileEntry {
   sheets: SheetCells[];
 }
 
+/** A Word document, view only, as a page (src/files/word.ts). */
+export interface WordDocument extends FileEntry {
+  size: number;
+  /** Last modified, Unix ms. */
+  modified: number;
+  /** The document as cleaned HTML. */
+  html: string;
+  words: number;
+}
+
 export interface SheetCells {
   name: string;
   /** The values from cell A1, row by row; each row as long as its last value. */

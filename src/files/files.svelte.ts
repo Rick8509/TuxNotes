@@ -1,16 +1,19 @@
 // The Files window's tabs: text and code files opened from "Open With", the Open dialog,
 // drops or the command line (see src-tauri/src/files.rs), and spreadsheets to look at
-// (src-tauri/src/spreadsheets.rs).
+// (src-tauri/src/spreadsheets.rs) and Word documents (word.ts).
 import { api, errorText } from "../lib/api";
-import type { FileEntry, FileStatus, Spreadsheet, TextFile } from "../lib/types";
+import type { FileEntry, FileStatus, Spreadsheet, TextFile, WordDocument } from "../lib/types";
 import type { Indentation } from "./languages";
 import { isSpreadsheetFile } from "./table";
+import { isOldWordFile, isWordFile, readWordDocument } from "./word";
 
 export interface FileTab extends FileEntry {
   state: "loading" | "ready" | "error";
   file?: TextFile;
   /** A spreadsheet (instead of `file`): view only. */
   sheet?: Spreadsheet;
+  /** A Word document (instead of `file`): view only. */
+  doc?: WordDocument;
   error?: string;
   /** Language for syntax colours ("Plain Text" for none), detected or picked. */
   language?: string;
@@ -51,7 +54,16 @@ class Files {
 
   async load(id: string) {
     try {
-      const name = this.tabs.find((t) => t.id === id)?.name ?? "";
+      const tab = this.tabs.find((t) => t.id === id);
+      const name = tab?.name ?? "";
+      if (tab && isWordFile(name)) {
+        const doc = await readWordDocument({ id, path: tab.path, name });
+        this.update(id, { state: "ready", doc, error: undefined });
+        return;
+      }
+      if (isOldWordFile(name)) {
+        throw new Error(`“${name}” is an old Word document (Word 97–2003), which TuxNotes can't show. Word or LibreOffice Writer can save it as a .docx document, which TuxNotes shows.`);
+      }
       if (isSpreadsheetFile(name)) {
         const sheet = await api.readSpreadsheet(id);
         this.update(id, { state: "ready", sheet, name: sheet.name, path: sheet.path, error: undefined });

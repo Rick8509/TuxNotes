@@ -86,7 +86,7 @@ check("a spreadsheet that can't be read says so plainly", message.includes("Can'
 await page.evaluate(() => localStorage.setItem("tuxnotes-mock-files", "[]"));
 await page.reload({ waitUntil: "load" }); await sleep(900);
 const welcome = await page.evaluate(() => document.querySelector(".empty")?.textContent ?? "");
-check("with nothing open, the window says spreadsheets can be opened too", welcome.includes("Open a file") && welcome.includes("Excel spreadsheets"), welcome);
+check("with nothing open, the window says spreadsheets can be opened too", welcome.includes("Open a file") && welcome.includes("Excel spreadsheets") && welcome.includes("Word documents"), welcome);
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await b.close();

@@ -239,6 +239,28 @@ fn read_text(id: &str, path: &Path) -> CmdResult<TextFile> {
     })
 }
 
+/// A Word document's bytes (.docx only), for the Files window to show as a page (b26, view
+/// only: the page converts it).
+fn read_word(path: &Path) -> CmdResult<Vec<u8>> {
+    let name = file_name(path);
+    if !name.to_lowercase().ends_with(".docx") {
+        return Err(format!("“{name}” isn't a Word document."));
+    }
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("Couldn't open “{name}”: {}", io_reason(&e)))?;
+    if !meta.is_file() {
+        return Err(format!("“{name}” isn't a file."));
+    }
+    if meta.len() > MAX_FILE_BYTES {
+        return Err(format!(
+            "“{name}” is too large to open ({:.0} MB). TuxNotes opens Word documents up to {} MB.",
+            meta.len() as f64 / 1024.0 / 1024.0,
+            MAX_FILE_BYTES / 1024 / 1024
+        ));
+    }
+    std::fs::read(path).map_err(|e| format!("Couldn't open “{name}”: {}", io_reason(&e)))
+}
+
 /// A short, plain reason for a file error.
 pub(crate) fn io_reason(e: &std::io::Error) -> String {
     match e.kind() {
@@ -560,6 +582,19 @@ pub async fn read_text_file(app: AppHandle, id: String) -> CmdResult<TextFile> {
         .map_err(|e| e.to_string())?
 }
 
+/// An open Word document's bytes (see `read_word`).
+#[tauri::command]
+pub async fn read_word_file(app: AppHandle, id: String) -> CmdResult<tauri::ipc::Response> {
+    let path = app
+        .state::<OpenFiles>()
+        .path(&id)
+        .ok_or_else(|| "That file isn't open.".to_string())?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_word(&path))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Ctrl+O (or ⋯ → Open File…): pick files and open them in the Files window.
 #[tauri::command]
 pub async fn open_file_dialog(app: AppHandle) -> CmdResult<usize> {
@@ -709,6 +744,25 @@ mod tests {
         assert_eq!(shown(&trip, "images/missing.png"), None);
         assert_eq!(shown(&trip, ""), None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn word_documents_are_read_as_they_are_and_only_docx() {
+        let dir = temp_dir("word");
+        let doc = dir.join("Letter.DOCX");
+        std::fs::write(&doc, b"PK\x03\x04 bytes").unwrap();
+        assert_eq!(read_word(&doc).unwrap(), b"PK\x03\x04 bytes");
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, b"hello").unwrap();
+        assert_eq!(
+            read_word(&text).unwrap_err(),
+            "“notes.txt” isn't a Word document."
+        );
+        assert_eq!(
+            read_word(&dir.join("gone.docx")).unwrap_err(),
+            "Couldn't open “gone.docx”: it no longer exists"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

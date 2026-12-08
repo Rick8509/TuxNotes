@@ -17,6 +17,8 @@
   import LanguagePicker from "./LanguagePicker.svelte";
   import MarkdownPage from "./MarkdownPage.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
+  import WordView from "./WordView.svelte";
+  import { isWordFile } from "./word";
   import TableView from "./TableView.svelte";
   import { SEPARATORS, columnCount, guessSeparator, isSpreadsheetFile, isTableFile, parseDelimited } from "./table";
   import { files } from "./files.svelte";
@@ -181,11 +183,12 @@
     // Edits still waiting in the formatted view count as edits.
     markdownPage?.flush();
     for (const tab of [...files.tabs]) {
-      // A spreadsheet (view only) is read again when it changes.
-      if (tab.state === "ready" && tab.sheet) {
+      // A spreadsheet or Word document (view only) is read again when it changes.
+      const shown = tab.state === "ready" ? (tab.sheet ?? tab.doc) : undefined;
+      if (shown) {
         try {
           const status = await api.fileStatus(tab.id);
-          if (status.exists && (status.modified !== tab.sheet.modified || status.size !== tab.sheet.size)) await files.load(tab.id);
+          if (status.exists && (status.modified !== shown.modified || status.size !== shown.size)) await files.load(tab.id);
         } catch {
           /* next time */
         }
@@ -358,7 +361,7 @@
           onauxclick={(e) => e.button === 1 && closeTab(tab.id)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (files.activeId = tab.id)}
         >
-          {#if isTable(tab) || isSpreadsheetFile(tab.name)}<FileSpreadsheet size={14} />{:else if isPlainText(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
+          {#if isTable(tab) || isSpreadsheetFile(tab.name)}<FileSpreadsheet size={14} />{:else if isPlainText(tab.name) || isWordFile(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
           <span class="name">{tab.name}</span>
           <button
             class="close"
@@ -444,7 +447,7 @@
       <div class="empty">
         <FileCode size={44} strokeWidth={1.4} />
         <h2>Open a file</h2>
-        <p>Text, Markdown, logs and code in any language, CSV files, and Excel spreadsheets to look at. They stay files on your computer; nothing is added to your notes.</p>
+        <p>Text, Markdown, logs and code in any language, and CSV files; Excel spreadsheets and Word documents to look at. They stay files on your computer; nothing is added to your notes.</p>
         <button class="btn primary" onclick={openDialog}>Open File…</button>
         <p class="hint">Or drop files here, or choose <b>Open With → {identity.name}</b> in your file manager.</p>
       </div>
@@ -460,6 +463,8 @@
       </div>
     {:else if active.sheet}
       <SpreadsheetView book={active.sheet} index={sheetIndex[active.id] ?? 0} onpick={(i) => active && (sheetIndex[active.id] = i)} />
+    {:else if active.doc}
+      {#key active.doc}<WordView html={active.doc.html} />{/key}
     {:else if active.state === "loading" || !active.file}
       <div class="empty"><p class="hint">Opening “{active.name}”…</p></div>
     {/if}
@@ -534,6 +539,14 @@
         <span class="table-size">{currentSheet.totalRows.toLocaleString()} {currentSheet.totalRows === 1 ? "row" : "rows"}, {currentSheet.totalColumns.toLocaleString()} {currentSheet.totalColumns === 1 ? "column" : "columns"}</span>
       {/if}
       <span>{active.sheet.sheets.length} {active.sheet.sheets.length === 1 ? "sheet" : "sheets"}</span>
+    </footer>
+  {:else if active?.doc}
+    <footer class="status">
+      <span class="path" title={active.doc.path}><bdi dir="ltr">{active.doc.path}</bdi></span>
+      <span class="badge" title="TuxNotes shows Word documents as a simple page; open it in a word processor to change it or see its exact layout.">
+        <Lock size={11} /> View only
+      </span>
+      <span>{active.doc.words.toLocaleString()} {active.doc.words === 1 ? "word" : "words"}</span>
     </footer>
   {/if}
 

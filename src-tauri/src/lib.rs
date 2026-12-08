@@ -187,6 +187,7 @@ pub fn run() {
             commands::app_info,
             files::take_pending_files,
             files::read_text_file,
+            files::read_word_file,
             files::open_file_dialog,
             files::file_status,
             files::save_text_file,

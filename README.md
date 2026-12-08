@@ -53,7 +53,7 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 - Tabs, syntax colours for about 140 languages, line numbers, folding and word wrap
 - Saves safely, keeps each file's encoding and line endings, and notices changes made by other programs
 - Markdown files open as a formatted page you can edit like a note, with the pictures next to them; saving changes only what you edited
-- CSV and TSV files open as a table (or as text to edit them), and Excel and OpenDocument spreadsheets as tables to look at
+- CSV and TSV files open as a table (or as text to edit them), Excel and OpenDocument spreadsheets as tables to look at, and Word documents (.docx) as a page to read
 
 ### And also
 - Export a note as Markdown or PDF, print it, and import Markdown files

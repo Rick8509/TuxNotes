@@ -116,6 +116,8 @@ export const api = {
   readTextFile: (id: string) => call<TextFile>("read_text_file", { id }),
   /** An Excel or OpenDocument spreadsheet's values (view only). */
   readSpreadsheet: (id: string) => call<Spreadsheet>("read_spreadsheet", { id }),
+  /** A Word document's bytes (.docx), for src/files/word.ts to show. */
+  readWordFile: (id: string) => call<ArrayBuffer>("read_word_file", { id }),
   /** Where the page loads a picture that Markdown file `fileId` shows (`src` as written in
    *  the file), or null when it isn't a path from the file's folder (a web address, an
    *  absolute path…): those aren't shown. Whatever isn't a picture fails to load. */

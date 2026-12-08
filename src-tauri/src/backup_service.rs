@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{Mutex as AsyncMutex, oneshot};
 use tuxnotes_core::Store;
 use tuxnotes_core::backup;
@@ -415,7 +414,15 @@ impl BackupService {
         let url = client.authorization_url(&redirect_uri, &pkce, &state);
         // Give the UI the link first, so "Copy link" works even if no browser opens.
         let _ = app.emit(SIGN_IN_URL_EVENT, &url);
-        if let Err(e) = app.opener().open_url(&url, None::<&str>) {
+        // With the desktop's permission to bring the browser to the front (links.rs, b9).
+        let (opener_app, opener_url) = (app.clone(), url.clone());
+        let opened = tauri::async_runtime::spawn_blocking(move || {
+            crate::links::open(&opener_app, &opener_url)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+        if let Err(e) = opened {
             log::warn!(
                 "couldn't open the web browser ({e}); waiting for the user to open the link"
             );

@@ -6,7 +6,6 @@
   import type { EditorView } from "@tiptap/pm/view";
   import { ChevronDown, ChevronUp, Ellipsis, LockOpen, Maximize2, Minimize2, Pin, PinOff, RotateCcw, Search, SquarePen, Trash2 } from "@lucide/svelte";
   import LockedNote from "./LockedNote.svelte";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, errorText, isTauri } from "../api";
   import { NOTE_DRAG_TYPE } from "../dnd";
   import { nodeForAttachment, parseImageWidth } from "../editor/attachmentNodes";
@@ -292,7 +291,7 @@
 
   function openUrlSafely(href: string) {
     if (!isOpenableUrl(href)) return;
-    if (isTauri) openUrl(href).catch((e) => app.showError(`Couldn't open the link: ${e}`));
+    if (isTauri) api.openLink(href).catch((e) => app.showError(`Couldn't open the link: ${e}`));
     else window.open(href, "_blank", "noopener");
   }
 

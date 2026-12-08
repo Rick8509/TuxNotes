@@ -10,6 +10,7 @@ mod google_client;
 mod identity;
 mod instance;
 mod legacy_id;
+mod links;
 mod settings;
 mod spelling;
 mod spreadsheets;
@@ -193,6 +194,7 @@ pub fn run() {
             files::save_text_file,
             files::save_text_file_as,
             spreadsheets::read_spreadsheet,
+            links::open_link,
             spelling::spelling_info,
             spelling::set_spelling,
             updates::check_for_update,

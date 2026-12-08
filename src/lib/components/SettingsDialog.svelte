@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Settings window (Ctrl+,): General, Appearance, Backup, Shortcuts, About.
   import { onMount } from "svelte";
-  import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { HardDriveUpload, Info, Keyboard, Palette, SlidersHorizontal, X } from "@lucide/svelte";
   import { api, isTauri } from "../api";
   import { app, type SettingsSection } from "../stores/app.svelte";
@@ -63,7 +63,7 @@
 
   async function openRepo() {
     try {
-      if (isTauri) await openUrl(REPO_URL);
+      if (isTauri) await api.openLink(REPO_URL);
       else window.open(REPO_URL, "_blank", "noopener");
     } catch (e) {
       app.showError(`Couldn't open the browser: ${e}`);

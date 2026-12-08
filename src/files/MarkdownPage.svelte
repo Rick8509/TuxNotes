@@ -3,7 +3,6 @@
   // file's text block by block (markdownBlocks.ts): untouched parts stay exactly as written.
   import { onMount } from "svelte";
   import { Editor } from "@tiptap/core";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, errorText, isTauri } from "../lib/api";
   import { contentExtensions } from "../lib/editor/content";
   import { SpellRecheck, recheckSpelling } from "../lib/editor/spellRecheck";
@@ -27,7 +26,7 @@
   /** Ctrl+click (or middle-click) a link: open it in the web browser. */
   function openInBrowser(href: string) {
     if (!isOpenableUrl(href)) return;
-    if (isTauri) openUrl(href).catch((e) => onerror?.(`Couldn't open the link: ${errorText(e)}`));
+    if (isTauri) api.openLink(href).catch((e) => onerror?.(`Couldn't open the link: ${errorText(e)}`));
     else window.open(href, "_blank", "noopener");
   }
 

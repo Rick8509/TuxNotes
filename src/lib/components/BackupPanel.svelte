@@ -8,7 +8,6 @@
   // apps: one clear action to start, then TuxNotes carries on by itself.
   import { onDestroy, onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import {
     ArrowLeft,
     CircleAlert,
@@ -315,7 +314,7 @@
   async function openAgain() {
     if (!signInUrl) return;
     try {
-      if (isTauri) await openUrl(signInUrl);
+      if (isTauri) await api.openLink(signInUrl);
       else window.open(signInUrl, "_blank", "noopener");
     } catch (e) {
       app.showError(`Couldn't open the browser: ${message(e)}`);

@@ -3,9 +3,8 @@
   // pictures and links as a page, like a note (word.ts converts and cleans it). A click on a
   // link opens it in the web browser, or goes to the place it points to in the document.
   import { onMount } from "svelte";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import { CircleAlert, X } from "@lucide/svelte";
-  import { errorText, isTauri } from "../lib/api";
+  import { api, errorText, isTauri } from "../lib/api";
   import { isOpenableUrl } from "../lib/links";
 
   interface Props {
@@ -26,7 +25,7 @@
     if (href.startsWith("#")) {
       scroller.querySelector(`[id="${CSS.escape(href.slice(1))}"]`)?.scrollIntoView({ block: "start" });
     } else if (isOpenableUrl(href)) {
-      if (isTauri) openUrl(href).catch((err) => (notice = `Couldn't open the link: ${errorText(err)}`));
+      if (isTauri) api.openLink(href).catch((err) => (notice = `Couldn't open the link: ${errorText(err)}`));
       else window.open(href, "_blank", "noopener");
     }
   }

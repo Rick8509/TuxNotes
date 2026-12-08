@@ -42,3 +42,32 @@ export function linkClick(event: MouseEvent, open: (href: string) => void): bool
   open(link.href);
   return true;
 }
+
+/**
+ * While Ctrl (or ⌘) is held, links in notes and Markdown pages show the pointing hand, since
+ * Ctrl+click opens them (b21): <html> gets the class "ctrl-held" (see prose.css). Mouse moves
+ * carry the key's state too, for Ctrl pressed while another window had the keyboard. Call once
+ * per window; returns the cleanup.
+ */
+export function showLinkCursorWithCtrl(): () => void {
+  const root = document.documentElement;
+  const isCtrl = (key: string) => key === "Control" || key === "Meta";
+  const set = (held: boolean) => root.classList.toggle("ctrl-held", held);
+  const update = (e: KeyboardEvent | MouseEvent) => set(e.ctrlKey || e.metaKey);
+  const down = (e: KeyboardEvent) => set(e.ctrlKey || e.metaKey || isCtrl(e.key));
+  // Letting go of Ctrl itself: released, though WebKitGTK still says Ctrl is down then (GTK
+  // gives the keys' state from before the event), which kept the hand until the mouse moved.
+  const up = (e: KeyboardEvent) => (isCtrl(e.key) ? set(false) : update(e));
+  const release = () => set(false);
+  window.addEventListener("keydown", down, true);
+  window.addEventListener("keyup", up, true);
+  window.addEventListener("mousemove", update, { capture: true, passive: true });
+  window.addEventListener("blur", release);
+  return () => {
+    window.removeEventListener("keydown", down, true);
+    window.removeEventListener("keyup", up, true);
+    window.removeEventListener("mousemove", update, true);
+    window.removeEventListener("blur", release);
+    release();
+  };
+}

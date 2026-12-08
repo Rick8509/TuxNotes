@@ -2,6 +2,7 @@
 // middle-click. A plain or Shift+click puts the cursor in the link and shows the link menu.
 // The real app also runs Tauri's opener script, which opens any link on a plain click unless
 // the click was already handled: a copy of it runs here, recording instead of opening.
+// While Ctrl is held, links show the pointing hand; the link menu stands out from the note.
 import puppeteer from "puppeteer-core";
 const BASE = process.env.BASE_URL ?? "http://localhost:4173";
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
@@ -52,6 +53,9 @@ const clickLink = async (opts = {}, mods = []) => {
   await sleep(250);
 };
 const bubble = () => page.evaluate(() => !!document.querySelector(".link-bubble"));
+/** The cursor over the link, as the page would show it now. */
+const linkCursor = () => page.evaluate(() => getComputedStyle(document.querySelector(".prose a")).cursor);
+const hoverLink = async () => { const at = await linkAt(); await page.mouse.move(at.x, at.y); await sleep(100); };
 const away = () => page.evaluate(() => {
   const t = document.querySelector(".prose p").firstChild;
   const r = document.createRange(); r.setStart(t, 0); r.collapse(true);
@@ -65,6 +69,22 @@ await page.click('.note[data-id="a"]'); await sleep(300);
 await clickLink();
 check("plain click on a link: nothing opens", JSON.stringify(await opened()) === "[]");
 check("…the link menu shows instead", await bubble());
+const menu = await page.evaluate(() => {
+  const m = document.querySelector(".link-bubble");
+  const s = getComputedStyle(m);
+  return { border: s.borderTopWidth + " " + s.borderTopStyle, background: s.backgroundColor, urlCursor: getComputedStyle(m.querySelector(".url")).cursor };
+});
+check("…with a clear edge (b21)", menu.border === "1px solid" && menu.background === "rgb(255, 255, 255)", JSON.stringify(menu));
+check("…and the link in it shows the pointing hand", menu.urlCursor === "pointer", menu.urlCursor);
+await page.evaluate(() => (document.documentElement.dataset.theme = "dark")); await sleep(100);
+const dark = await page.evaluate(() => {
+  const probe = document.body.appendChild(Object.assign(document.createElement("div"), { style: "background: var(--bg-editor)" }));
+  const note = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return { menu: getComputedStyle(document.querySelector(".link-bubble")).backgroundColor, note };
+});
+check("…in the dark look, lighter than the note", dark.menu === "rgb(44, 44, 46)" && dark.note === "rgb(28, 28, 30)", JSON.stringify(dark));
+await page.evaluate(() => delete document.documentElement.dataset.theme);
 await away();
 await clickLink({}, ["Shift"]);
 check("Shift+click: nothing opens", JSON.stringify(await opened()) === "[]");
@@ -79,6 +99,22 @@ await page.evaluate(() => [...document.querySelectorAll(".prose p")][1].dispatch
 await sleep(100);
 check("a click elsewhere in the note isn't affected", JSON.stringify(await opened()) === "[]");
 
+await hoverLink();
+check("over a link: the text cursor", (await linkCursor()) === "text", await linkCursor());
+await page.keyboard.down("Control"); await sleep(100);
+check("…holding Ctrl: the pointing hand, as Ctrl+click opens it (b21)", (await linkCursor()) === "pointer", await linkCursor());
+await page.keyboard.up("Control"); await sleep(100);
+check("…letting go of Ctrl: the text cursor again", (await linkCursor()) === "text", await linkCursor());
+await page.keyboard.down("Control"); await page.evaluate(() => window.dispatchEvent(new Event("blur"))); await sleep(100);
+check("…and when the window loses the keyboard with Ctrl down, not stuck on the hand", (await linkCursor()) === "text", await linkCursor());
+await page.keyboard.up("Control");
+const move = (x, ctrlKey) => page.evaluate((x, ctrlKey) => document.querySelector(".prose").dispatchEvent(new MouseEvent("mousemove", { bubbles: true, screenX: x, screenY: 300, ctrlKey })), x, ctrlKey).then(() => sleep(100));
+await move(500, true);
+check("…Ctrl held while moving the mouse (pressed in another window): the hand", (await linkCursor()) === "pointer", await linkCursor());
+await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keyup", { key: "Control", ctrlKey: true }))); await sleep(100);
+check("…Ctrl let go: the text cursor, even when the key event still says Ctrl is down (as in WebKitGTK)", (await linkCursor()) === "text", await linkCursor());
+await move(520, false);
+
 // ------------------------------------------------------------------ a formatted Markdown file
 await page.goto(BASE + "/?window=files", { waitUntil: "load" }); await sleep(900);
 await page.evaluate(() => [...document.querySelectorAll(".tab")].find((t) => t.querySelector(".name").textContent.trim() === "README.md")?.click());
@@ -89,6 +125,10 @@ await clickLink();
 check("Markdown file: plain click opens nothing", JSON.stringify(await opened()) === "[]");
 await clickLink({}, ["Control"]);
 check("Markdown file: Ctrl+click opens the link, once", JSON.stringify(await opened()) === JSON.stringify(["TuxNotes: https://example.org/site"]));
+await hoverLink(); await page.keyboard.down("Control"); await sleep(100);
+const mdHand = await linkCursor();
+await page.keyboard.up("Control"); await sleep(100);
+check("Markdown file: the pointing hand while Ctrl is held, the text cursor without", mdHand === "pointer" && (await linkCursor()) === "text", `${mdHand} / ${await linkCursor()}`);
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await b.close();

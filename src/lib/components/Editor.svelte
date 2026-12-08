@@ -1285,9 +1285,10 @@
     gap: 2px;
     max-width: 320px;
     padding: 4px;
+    border: 1px solid var(--popover-border);
     border-radius: var(--radius-md);
-    background: var(--bg-list);
-    box-shadow: var(--shadow-pop);
+    background: var(--bg-popover);
+    box-shadow: var(--shadow-popover);
     font-size: 12px;
     user-select: none;
     cursor: default;
@@ -1303,6 +1304,8 @@
   }
   .link-bubble .url {
     min-width: 0;
+    /* It's the link: a click opens it (b21). */
+    cursor: pointer;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--accent-strong);

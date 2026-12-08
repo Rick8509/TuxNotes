@@ -6,6 +6,7 @@ All notable changes to TuxNotes are listed here.
 
 ### Writing notes
 - **Collapsible sections.** Point at a heading and click the arrow left of it to hide everything under it, up to the next heading of the same or a higher level; click again to show it. Collapsed sections are remembered for each note. **⋯ → Collapse All Sections** / **Expand All Sections**, and the command palette can do it too, also for the section the cursor is in. Only the view changes: the note, its edited date, search, printing, exports and backups stay the same. Find and search open the section a match is in.
+- **Links are easier to work with.** The link menu (and the form for editing a link) has a clear edge, and in the dark look a slightly lighter background, so it stands out from the note. The link in it shows the pointing hand. While you hold `Ctrl`, links in notes and Markdown files show the pointing hand too, since `Ctrl`+click opens them.
 
 ### Locked notes
 - **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **When you leave the note**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.

@@ -17,6 +17,7 @@
   import NoteInfoDialog from "./lib/components/NoteInfoDialog.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
+  import { showLinkCursorWithCtrl } from "./lib/links";
 
   /** How long closing waits for a backup before quitting anyway. */
   const CLOSE_BACKUP_LIMIT_MS = 90_000;
@@ -38,7 +39,7 @@
     // "A new version is out" (Settings → General → Updates).
     updates.start();
     void app.init();
-    const cleanups: (() => void)[] = [];
+    const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
 
     if (isTauri) {
       const win = getCurrentWindow();

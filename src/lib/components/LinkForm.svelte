@@ -87,9 +87,10 @@
     z-index: 30;
     width: 340px;
     padding: 12px;
+    border: 1px solid var(--popover-border);
     border-radius: var(--radius-lg);
-    background: var(--bg-list);
-    box-shadow: var(--shadow-pop);
+    background: var(--bg-popover);
+    box-shadow: var(--shadow-popover);
     font-size: 13px;
     line-height: 1.4;
     user-select: none;

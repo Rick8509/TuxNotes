@@ -232,6 +232,11 @@
   cursor: text;
 }
 
+/* Ctrl+click opens a link: while Ctrl is held, links show the pointing hand (links.ts, b21). */
+:root.ctrl-held .note-page .prose a[href] {
+  cursor: pointer;
+}
+
 /* The "/query" being typed while the slash menu is open. */
 .note-page .prose .slash-query {
   background: var(--bg-input);

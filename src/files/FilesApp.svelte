@@ -6,6 +6,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { ChevronDown, CircleAlert, FileCode, FileSpreadsheet, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
   import { api, errorText, isTauri } from "../lib/api";
+  import { showLinkCursorWithCtrl } from "../lib/links";
   import { isTab } from "../lib/keys";
   import { CHANGED_ON_DISK, UNMAPPABLE } from "../lib/types";
   import FilesDialog, { type DialogButton, type DialogRequest } from "./FilesDialog.svelte";
@@ -299,7 +300,7 @@
   onMount(() => {
     identity.load();
     void files.pull();
-    const cleanups: (() => void)[] = [];
+    const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
     // Notice files changed by other programs (on focus, and every few seconds when visible).
     const check = () => {
       if (document.visibilityState === "visible" && !dialog) void checkDisk();

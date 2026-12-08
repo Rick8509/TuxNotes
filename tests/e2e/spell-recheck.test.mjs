@@ -62,7 +62,7 @@ const seed = (prefs) => page.evaluate((prefs) => {
       note("sp", "Spelling", [p("thiss sentense has mispelled"), { type: "codeBlock", content: [{ type: "text", text: "const wrongg = 1" }] },
         { type: "paragraph", content: [{ type: "text", text: "anotherr " }, { type: "text", text: "npm i", marks: [{ type: "code" }] }, { type: "text", text: " linne " }, { type: "text", text: "exmple.com", marks: [{ type: "link", attrs: { href: "https://exmple.com" } }] }, { type: "text", text: " heer" }] }]),
       note("ot", "Other", [p("one two three")]),
-      note("lg", "Long", Array.from({ length: 1500 }, (_, i) => p(`linne ${i} withh sevral wordz inn it`))),
+      note("lg", "Long", Array.from({ length: 6000 }, (_, i) => p(`linne ${i} withh sevral wordz inn it`))),
     ],
   }));
   localStorage.setItem("tuxnotes-prefs-v1", JSON.stringify(prefs));
@@ -120,15 +120,19 @@ await sleep(150);
 const partWay = (await status()).words;
 await page.keyboard.type("XY"); await sleep(50);
 check("typing stops it at once", (await status()).state === "waiting", JSON.stringify(await status()));
+// Watched right away: reading the note's lines below is slow while a check runs.
+const resumed = await waitFor("running", 4000);
+const finished = resumed && (await waitFor("done", 30000));
 check("…and the text goes where the cursor was", (await lines())[1].startsWith("linneXY 1 withh"), JSON.stringify((await lines()).filter((l) => /[XYZ]/.test(l))));
-check("…without changing anything else", (await lines()).length === 1500 && (await lines())[2] === "linne 2 withh sevral wordz inn it");
+check("…without changing anything else", (await lines()).length === 6000 && (await lines())[2] === "linne 2 withh sevral wordz inn it");
 check("…or scrolling the note", (await page.evaluate(() => document.querySelector(".prose").closest(".scroll, [class*=scroll]")?.scrollTop ?? null)) === scrollBefore);
-// Title + 1500 lines of 7 words: 10501 words; starting over would count far more.
-check("it carries on after a quiet moment, where it was (not from the start)", (await waitFor("running", 4000)) && (await waitFor("done", 30000)) && (await status()).words > partWay && (await status()).words < 10501 + 50, `${partWay} → ${JSON.stringify(await status())}`);
+// Title + 6000 lines of 7 words: 42001 words; starting over would count far more. (Long
+// enough that typing lands in the middle of the check, also on a fast computer.)
+check("it carries on after a quiet moment, where it was (not from the start)", resumed && finished && (await status()).words > partWay && (await status()).words < 42001 + 50, `${partWay} → ${JSON.stringify(await status())}`);
 await page.keyboard.type("Z"); await sleep(50);
 check("…and the cursor is put back after it: typing goes on in the same place", (await lines())[1].startsWith("linneXYZ 1 withh"), JSON.stringify((await lines()).filter((l) => /[XYZ]/.test(l))));
 for (let i = 0; i < 4; i++) { await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control"); await sleep(80); }
-check("…and Undo takes back only what you typed: the note is as it was", JSON.stringify(await lines()) === JSON.stringify(Array.from({ length: 1500 }, (_, i) => `linne ${i} withh sevral wordz inn it`)), JSON.stringify((await lines()).slice(0, 3)));
+check("…and Undo takes back only what you typed: the note is as it was", JSON.stringify(await lines()) === JSON.stringify(Array.from({ length: 6000 }, (_, i) => `linne ${i} withh sevral wordz inn it`)), JSON.stringify((await lines()).slice(0, 3)));
 
 // The cursor in the search box: it stays there, and typing goes there
 await openNote("ot"); await sleep(200);

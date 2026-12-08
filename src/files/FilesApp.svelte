@@ -390,7 +390,7 @@
     <!-- The code view stays alive (hidden) while a tab that's loading or can't be shown is
          active: it holds every tab's text, including unsaved changes. -->
     {#if viewTab?.file}
-      <div class="code-area" class:hidden={viewTab.id !== active?.id}>
+      <div class="code-area" class:hidden={viewTab.id !== active?.id} class:covered={formatted || !!table}>
         {#if notice}
           <div class="banner error" role="alert">
             <CircleAlert size={15} />
@@ -691,9 +691,10 @@
   .code-area > :global(.code) {
     flex: 1;
   }
-  /* The formatted page or the table is shown instead of the text (which stays, hidden). */
-  .code-area:has(> :global(.md-scroll)) > :global(.code),
-  .code-area:has(> :global(.table-scroll)) > :global(.code) {
+  /* The formatted page or the table is shown instead of the text (which stays, hidden). A
+     class, not :has(): the app's web engine didn't hide the text again when the table came
+     back after Text (b26). */
+  .code-area.covered > :global(.code) {
     display: none;
   }
   .view-switch {

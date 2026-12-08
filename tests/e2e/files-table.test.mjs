@@ -68,6 +68,7 @@ await page.keyboard.type("Zoya,Agra,10"); await sleep(300);
 await shortcut();
 v = await view();
 check("Ctrl+Shift+M shows the table again, with the edit", v.table && JSON.stringify(v.rows.at(-1)) === JSON.stringify(["4", "Zoya", "Agra", "10"]) && v.status.includes("4 rows, 3 columns"), JSON.stringify(v));
+check("…instead of the text, not above it", !v.codeShown, JSON.stringify(v));
 check("…the edit is unsaved, as when edited as text", v.dirty);
 await shortcut();
 check("…and Ctrl+Shift+M again the text", !(await view()).table);
@@ -75,6 +76,7 @@ check("…and Ctrl+Shift+M again the text", !(await view()).table);
 await page.reload({ waitUntil: "load" }); await sleep(900);
 check("the choice is remembered", !(await view()).table && (await view()).status.includes("Text"), JSON.stringify(await view()));
 await clickSwitch("Table"); await sleep(300);
+check("Table shows the table instead of the text, not above it", (await view()).table && !(await view()).codeShown, JSON.stringify(await view()));
 
 await clickTab("semi.csv"); await sleep(400);
 v = await view();

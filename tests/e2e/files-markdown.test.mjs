@@ -104,6 +104,7 @@ await page.click(".code-area .cm-content"); await ctrl("End");
 await page.keyboard.type("\n## Added in text"); await sleep(200);
 await view("Formatted"); await sleep(400);
 check("text edits show in the formatted page", await page.evaluate(() => [...document.querySelectorAll(".md-page .prose h2")].some((h) => h.textContent === "Added in text")));
+check("…shown instead of the text, not above it", await page.evaluate(() => getComputedStyle(document.querySelector(".code-area > .code")).display === "none"));
 check("Ctrl+Shift+M switches views", await (async () => { await ctrl("m", true); const t = await page.evaluate(() => !document.querySelector(".md-page")); await ctrl("m", true); return t && (await page.evaluate(() => !!document.querySelector(".md-page"))); })());
 await ctrl("s");
 

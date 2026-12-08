@@ -11,6 +11,9 @@ All notable changes to TuxNotes are listed here.
 - **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **When you leave the note**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.
 - The setting is now called **Ask for the password again**, and its choices say **without use** (for example "After 10 minutes without use"): they count from the last time you typed, clicked or moved the mouse in TuxNotes. The text under the setting explains the chosen option.
 
+### Files window
+- **CSV and TSV files as a table.** They open as a table with the column names at the top and the rows numbered; values in quotes keep their commas and line breaks, and semicolons, tabs and bars are recognized too. Big files open and scroll quickly. **Table / Text** in the status bar (or `Ctrl+Shift+M`) switches to the text to edit it; TuxNotes remembers your choice.
+
 ### Backup
 - **Keep only the latest backup.** Settings → Backup → Keep has a new choice, **Only the latest backup**, for when backups are big and several copies would fill the drive. It explains what you give up: there's no older backup to go back to. The backup just made is never the one removed, even when another computer with its clock ahead backs up into the same folder.
 

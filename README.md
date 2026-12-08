@@ -53,6 +53,7 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 - Tabs, syntax colours for about 140 languages, line numbers, folding and word wrap
 - Saves safely, keeps each file's encoding and line endings, and notices changes made by other programs
 - Markdown files open as a formatted page you can edit like a note, with the pictures next to them; saving changes only what you edited
+- CSV and TSV files open as a table (or as text to edit them)
 
 ### And also
 - Export a note as Markdown or PDF, print it, and import Markdown files
@@ -129,7 +130,7 @@ Every release lists SHA-256 checksums in `SHA256SUMS.txt` (`sha256sum -c SHA256S
 | Show or hide the sidebar / focus mode | `Ctrl+Alt+S` / `Ctrl+Alt+F` |
 | Full screen / zoom in / zoom out | `F11` / `Ctrl+=` / `Ctrl+-` |
 | Files window: save / save as / close tab / next tab | `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+W` / `Ctrl+Tab` |
-| Files window: wrap lines / Markdown as page or text | `Alt+Z` / `Ctrl+Shift+M` |
+| Files window: wrap lines / Markdown as page or text, CSV as table or text | `Alt+Z` / `Ctrl+Shift+M` |
 
 All of them are also in **Settings → Shortcuts**.
 </details>

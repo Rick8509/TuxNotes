@@ -1,10 +1,10 @@
 <script lang="ts">
   // The Files window: text and code files opened from "Open With", the Open dialog,
   // drops or the command line, one tab each. They stay files on disk (not notes).
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
-  import { ChevronDown, CircleAlert, FileCode, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
+  import { ChevronDown, CircleAlert, FileCode, FileSpreadsheet, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
   import { api, errorText, isTauri } from "../lib/api";
   import { isTab } from "../lib/keys";
   import { CHANGED_ON_DISK, UNMAPPABLE } from "../lib/types";
@@ -16,6 +16,8 @@
   import CodeView, { type CursorInfo } from "./CodeView.svelte";
   import LanguagePicker from "./LanguagePicker.svelte";
   import MarkdownPage from "./MarkdownPage.svelte";
+  import TableView from "./TableView.svelte";
+  import { SEPARATORS, columnCount, guessSeparator, isTableFile, parseDelimited } from "./table";
   import { files } from "./files.svelte";
   import { filesPrefs } from "./filesPrefs.svelte";
 
@@ -45,6 +47,29 @@
   function toggleMarkdownView() {
     markdownPage?.flush();
     filesPrefs.setMarkdownView(filesPrefs.markdownView === "formatted" ? "text" : "formatted");
+  }
+
+  const isTable = (tab: FileTab | null | undefined) => !!tab && isTableFile(tab.name);
+  /** The active tab is a CSV/TSV file shown as a table (b26). */
+  const tableShown = $derived(!!viewTab && viewTab.id === active?.id && isTable(viewTab) && filesPrefs.tableView === "table");
+  const tableId = $derived(tableShown && viewTab ? viewTab.id : null);
+  /** The table's rows: read when the table is shown (with any edits made as text) or the
+   *  file is reloaded, not on every change to the tab. */
+  const table = $derived.by(() => {
+    const id = tableId;
+    if (!id) return null;
+    void reloads[id];
+    return untrack(() => {
+      const tab = files.tabs.find((t) => t.id === id);
+      const text = codeView?.getText(id) ?? tab?.file?.text ?? "";
+      const separator = guessSeparator(tab?.name ?? "", text);
+      const rows = parseDelimited(text, separator);
+      return { rows, separator, columns: columnCount(rows) };
+    });
+  });
+
+  function toggleTableView() {
+    filesPrefs.setTableView(filesPrefs.tableView === "table" ? "text" : "table");
   }
   /** A message above the text (a failed save, …). */
   let notice = $state<string | null>(null);
@@ -199,7 +224,7 @@
   }
 
   /** Plain text files get a text icon, everything else a code icon. */
-  const isPlainText = (name: string) => /\.(txt|text|md|markdown|log|rst|csv)$/i.test(name) || !name.includes(".");
+  const isPlainText = (name: string) => /\.(txt|text|md|markdown|log|rst)$/i.test(name) || !name.includes(".");
 
   async function openDialog() {
     try {
@@ -222,10 +247,14 @@
     if (!mod || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === "m" && e.shiftKey) {
-      // Ctrl+Shift+M: a Markdown file as a formatted page, or as Markdown text.
+      // Ctrl+Shift+M: a Markdown file as a formatted page, or as Markdown text; a CSV file
+      // as a table, or as text.
       if (isMarkdown(active)) {
         e.preventDefault();
         toggleMarkdownView();
+      } else if (isTable(active)) {
+        e.preventDefault();
+        toggleTableView();
       }
     } else if (key === "o" && !e.shiftKey) {
       e.preventDefault();
@@ -314,7 +343,7 @@
           onauxclick={(e) => e.button === 1 && closeTab(tab.id)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (files.activeId = tab.id)}
         >
-          {#if isPlainText(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
+          {#if isTable(tab)}<FileSpreadsheet size={14} />{:else if isPlainText(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
           <span class="name">{tab.name}</span>
           <button
             class="close"
@@ -376,8 +405,13 @@
             />
           {/key}
         {/if}
+        {#if table}
+          {#key tableId}
+            <TableView rows={table.rows} />
+          {/key}
+        {/if}
         <CodeView
-          behind={formatted}
+          behind={formatted || tableShown}
           bind:this={codeView}
           id={viewTab.id}
           name={viewTab.name}
@@ -433,7 +467,21 @@
           </button>
         </div>
       {/if}
-      {#if !formatted}
+      {#if isTable(active)}
+        <div class="view-switch" role="radiogroup" aria-label="Show as" title="Table or text (Ctrl+Shift+M)">
+          <button role="radio" aria-checked={filesPrefs.tableView === "table"} class:on={filesPrefs.tableView === "table"} onclick={() => filesPrefs.tableView !== "table" && toggleTableView()}>
+            Table
+          </button>
+          <button role="radio" aria-checked={filesPrefs.tableView === "text"} class:on={filesPrefs.tableView === "text"} onclick={() => filesPrefs.tableView !== "text" && toggleTableView()}>
+            Text
+          </button>
+        </div>
+      {/if}
+      {#if tableShown && table}
+        {@const rows = Math.max(0, table.rows.length - 1)}
+        <span class="table-size">{rows.toLocaleString()} {rows === 1 ? "row" : "rows"}, {table.columns.toLocaleString()} {table.columns === 1 ? "column" : "columns"}</span>
+        <span>{SEPARATORS[table.separator]}</span>
+      {:else if !formatted}
         {#if cursor}
           <span class="cursor">Ln {cursor.line}, Col {cursor.column}{cursor.selected ? ` (${cursor.selected} selected)` : ""}</span>
         {/if}
@@ -602,8 +650,9 @@
   .code-area > :global(.code) {
     flex: 1;
   }
-  /* The formatted page is shown instead of the text (which stays, hidden). */
-  .code-area:has(> :global(.md-scroll)) > :global(.code) {
+  /* The formatted page or the table is shown instead of the text (which stays, hidden). */
+  .code-area:has(> :global(.md-scroll)) > :global(.code),
+  .code-area:has(> :global(.table-scroll)) > :global(.code) {
     display: none;
   }
   .view-switch {
@@ -734,7 +783,8 @@
     direction: rtl;
     text-align: left;
   }
-  .cursor {
+  .cursor,
+  .table-size {
     font-variant-numeric: tabular-nums;
   }
   .status-btn {

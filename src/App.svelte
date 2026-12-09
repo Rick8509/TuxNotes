@@ -18,6 +18,7 @@
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import { showLinkCursorWithCtrl } from "./lib/links";
+  import { loadPlace, savePlace } from "./lib/lastNote";
 
   /** How long closing waits for a backup before quitting anyway. */
   const CLOSE_BACKUP_LIMIT_MS = 90_000;
@@ -34,11 +35,17 @@
     void spelling.apply();
   });
 
+  // Settings → General → "Open the last note when TuxNotes starts": remember the folder and
+  // note you're in (once the start-up has opened the remembered ones), or forget them.
+  $effect(() => {
+    if (app.started) savePlace(prefs.reopenLastNote ? app.place : null);
+  });
+
   onMount(() => {
     identity.load();
     // "A new version is out" (Settings → General → Updates).
     updates.start();
-    void app.init();
+    void app.init(prefs.reopenLastNote ? loadPlace() : null);
     const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
 
     if (isTauri) {

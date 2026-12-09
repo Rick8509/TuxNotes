@@ -9,6 +9,7 @@ import type { DocJSON, Folder, LockStatus, Note, NoteFilter, NoteSummary } from 
 import { sameFilter } from "../types";
 import { isBlank } from "../text";
 import { descendantIds } from "../folders";
+import type { Place } from "../lastNote";
 
 const SAVE_DELAY_MS = 400;
 const SEARCH_DELAY_MS = 150;
@@ -92,6 +93,8 @@ class AppState {
   creatingFolder = $state(false);
   /** Where the folder being created goes (null = top level). */
   newFolderParent = $state<string | null>(null);
+  /** The start-up has opened its note (see init): from then on, where you are is remembered. */
+  started = $state(false);
   /** What the editor shows: the note it can edit (null for a locked one) and its text now. */
   readEditor: (() => { id: string | null; content: DocJSON }) | null = null;
 
@@ -112,6 +115,13 @@ class AppState {
 
   get visibleNotes(): NoteSummary[] {
     return this.searchResults ?? this.notes;
+  }
+
+  /** Where you are, for "Open the last note when TuxNotes starts". Recently Deleted isn't
+   *  reopened: TuxNotes then starts in All Notes with the top note. */
+  get place(): Place {
+    if (this.filter.kind === "trash") return { folderId: null, noteId: null };
+    return { folderId: this.filter.kind === "folder" ? this.filter.folderId : null, noteId: this.selectedId };
   }
 
   get allCount(): number {
@@ -226,12 +236,33 @@ class AppState {
 
   // ------------------------------------------------------------ lifecycle
 
-  async init() {
+  /** Load everything and open All Notes with the top note, or `place` (where you were last
+   *  time, for Settings → General → "Open the last note when TuxNotes starts"). */
+  async init(place: Place | null = null) {
     this.dataVersion = await api.dataVersion().catch(() => null);
     await this.refreshLock();
     await this.refreshCounts();
+    await this.openPlace(place);
+    this.started = true;
+  }
+
+  /** Open the folder and note of `place`. A folder that's gone means All Notes, a note
+   *  that's gone (or in Recently Deleted) the top note. A note that isn't in the folder
+   *  any more (moved, or opened from search results) is shown in All Notes. */
+  private async openPlace(place: Place | null) {
+    const folderId = place?.folderId;
+    if (folderId && this.folders.some((f) => f.id === folderId)) this.filter = { kind: "folder", folderId };
     await this.loadNotes();
-    await this.selectNote(this.notes[0]?.id ?? null);
+    const id = place?.noteId;
+    const listed = () => !!id && this.notes.some((n) => n.id === id);
+    if (id && !listed() && this.filter.kind === "folder") {
+      const all = await this.guard(() => api.listNotes({ kind: "all" }));
+      if (all?.some((n) => n.id === id)) {
+        this.filter = { kind: "all" };
+        await this.loadNotes();
+      }
+    }
+    await this.selectNote(listed() ? id! : (this.notes[0]?.id ?? null));
   }
 
   /** Reload the note list (e.g. after importing) and open `selectId`. */

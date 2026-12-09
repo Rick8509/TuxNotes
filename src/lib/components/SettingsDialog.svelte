@@ -231,6 +231,18 @@
               {/each}
             </div>
           </div>
+          <label class="row">
+            <div class="label">
+              <span>Open the last note when TuxNotes starts</span>
+              <span class="hint">Starts in the same folder with the note you had open.</span>
+            </div>
+            <input
+              type="checkbox"
+              class="switch"
+              checked={prefs.reopenLastNote}
+              onchange={(e) => prefs.set("reopenLastNote", e.currentTarget.checked)}
+            />
+          </label>
         </div>
         <p class="footnote">Notes in Recently Deleted are removed permanently after 30 days.</p>
 

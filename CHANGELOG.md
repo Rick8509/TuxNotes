@@ -4,6 +4,9 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+### Starting TuxNotes
+- **Opens the last note.** TuxNotes starts in the folder you were in, with the note you had open (the note list scrolls to it), instead of All Notes with the top note. If that note was deleted since, the folder's top note opens; a note that's now in another folder, or that you opened from search results, opens in All Notes. Recently Deleted isn't reopened, and a locked note opens on its lock screen. To start with the top note as before, turn off Settings → General → **Open the last note when TuxNotes starts**.
+
 ### Writing notes
 - **Collapsible sections.** Point at a heading and click the arrow left of it to hide everything under it, up to the next heading of the same or a higher level; click again to show it. Collapsed sections are remembered for each note. **⋯ → Collapse All Sections** / **Expand All Sections**, and the command palette can do it too, also for the section the cursor is in. Only the view changes: the note, its edited date, search, printing, exports and backups stay the same. Find and search open the section a match is in.
 - **Links are easier to work with.** The link menu (and the form for editing a link) has a clear edge, and in the dark look a slightly lighter background, so it stands out from the note. The link in it shows the pointing hand. While you hold `Ctrl`, links in notes and Markdown files show the pointing hand too, since `Ctrl`+click opens them.

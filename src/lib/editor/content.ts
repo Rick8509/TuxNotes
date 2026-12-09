@@ -3,6 +3,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { Link } from "@tiptap/extension-link";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { FileNode, ImageNode } from "./attachmentNodes";
@@ -22,6 +23,13 @@ const NoteDocument = Node.create({
   },
   renderMarkdown: (node, h) => (node.content ? h.renderChildren(node.content, "\n\n") : ""),
 });
+
+/**
+ * Links. Text typed right after a link isn't part of it, as in Google Docs, Word and Apple's
+ * apps (b29): the editor's own link grows with what's typed after it while "web addresses
+ * become links" is on. Web addresses still become links when the space after them is typed.
+ */
+const NoteLink = Link.extend({ inclusive: () => false });
 
 /** Where a Markdown file's picture loads from (`src` as written in the file), or null. */
 export type PictureUrl = (src: string) => Promise<string | null>;
@@ -111,16 +119,17 @@ export function contentExtensions(options: { markdownFile?: boolean; pictureUrl?
       document: false,
       heading: { levels: md ? [1, 2, 3, 4, 5, 6] : [1, 2, 3] },
       ...(md ? { trailingNode: false } : {}),
-      link: {
-        openOnClick: false,
-        autolink: true,
-        defaultProtocol: "https",
-        // No red underlines in web addresses or code.
-        HTMLAttributes: { target: "_blank", rel: "noopener noreferrer nofollow", spellcheck: "false" },
-      },
+      link: false,
       code: { HTMLAttributes: { spellcheck: "false" } },
       // Replaced by CodeBlock (syntax colours, language picker, Copy).
       codeBlock: false,
+    }),
+    NoteLink.configure({
+      openOnClick: false,
+      autolink: true,
+      defaultProtocol: "https",
+      // No red underlines in web addresses or code.
+      HTMLAttributes: { target: "_blank", rel: "noopener noreferrer nofollow", spellcheck: "false" },
     }),
     CodeBlock,
     TaskList,

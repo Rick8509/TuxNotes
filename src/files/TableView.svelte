@@ -2,7 +2,15 @@
   // A table of values (CSV and TSV files, spreadsheets; b26), view only. Only the rows on
   // screen are drawn, so big files open and scroll quickly. The column names and the row
   // numbers stay in view while scrolling.
-  import { onMount } from "svelte";
+  // Web and email addresses in it are links (b30): a click shows a small box with the full
+  // address, Open and Copy; Ctrl+click (or a middle-click) opens it; a right-click on a value
+  // copies it, or the link.
+  import { onMount, tick } from "svelte";
+  import { CircleAlert, X } from "@lucide/svelte";
+  import { api, errorText, isTauri } from "../lib/api";
+  import { displayUrl, isOpenableUrl } from "../lib/links";
+  import ContextMenu, { type MenuItem } from "../lib/components/ContextMenu.svelte";
+  import { cellPieces, copyableAddress, isEmailLink, type Piece } from "./cellLinks";
   import { columnCount, columnName, columnWidths, type Measure } from "./table";
 
   interface Props {
@@ -64,6 +72,118 @@
   const isNumber = (v: string) => /^\s*[-+(]?[$€£¥₹]?\s?\d[\d,.\s]*%?\)?\s*$/.test(v);
   /** Long values and ones with line breaks show in full on hover. */
   const hover = (v: string | undefined) => (v && (v.length > 40 || v.includes("\n")) ? v : undefined);
+  /** A value that is just a link shows in full in the link's box instead (the hover text
+   *  would cover the box); no hover text either while a box is open. */
+  const isOneLink = (pieces: Piece[] | null) => pieces?.length === 1 && !!pieces[0].href;
+
+  /** A link that couldn't be opened, or a value that couldn't be copied. */
+  let notice = $state<string | null>(null);
+  /** The box under a clicked link; `above` when there's no room under it. */
+  let bubble = $state<{ href: string; left: number; top: number; bottom: number; above: boolean } | null>(null);
+  let bubbleBox = $state<HTMLDivElement>();
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  function openLink(href: string) {
+    bubble = null;
+    if (!isOpenableUrl(href)) return;
+    if (isTauri) api.openLink(href).catch((e) => (notice = `Couldn't open the link: ${errorText(e)}`));
+    else window.open(href, "_blank", "noopener");
+  }
+
+  async function copy(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      notice = `Couldn't copy: ${errorText(e)}`;
+      return false;
+    }
+  }
+
+  async function copyFromBubble(href: string) {
+    if (!(await copy(copyableAddress(href)))) return;
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1500);
+  }
+
+  const linkAt = (target: EventTarget | null) => (target as Element | null)?.closest?.("a.link") as HTMLAnchorElement | null;
+
+  async function showBubble(link: HTMLAnchorElement) {
+    const r = link.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    copied = false;
+    bubble = { href: link.getAttribute("href") ?? "", left: Math.max(r.left, view.left + 4), top: r.bottom + 4, bottom: r.top - 4, above: false };
+    await tick();
+    if (!bubble || !bubbleBox) return;
+    // Inside the window: moved left at the right edge, above the link at the bottom.
+    const box = bubbleBox.getBoundingClientRect();
+    bubble.left = Math.max(4, Math.min(bubble.left, window.innerWidth - box.width - 6));
+    bubble.above = bubble.top + box.height > window.innerHeight - 6;
+  }
+
+  /** A click on a link shows the box (unless text was being selected); Ctrl+click opens it. */
+  function onclick(e: MouseEvent) {
+    const link = linkAt(e.target);
+    if (!link) return;
+    // Links aren't followed by the web view (Tauri's opener would open them on any click).
+    e.preventDefault();
+    // The table keeps the keyboard (a clicked link would take it).
+    scroller.focus({ preventScroll: true });
+    if (e.ctrlKey || e.metaKey) return openLink(link.getAttribute("href") ?? "");
+    if (window.getSelection()?.toString()) return;
+    void showBubble(link);
+  }
+
+  /** A middle-click on a link opens it. */
+  function onauxclick(e: MouseEvent) {
+    const link = linkAt(e.target);
+    if (!link) return;
+    e.preventDefault();
+    if (e.button === 1) openLink(link.getAttribute("href") ?? "");
+  }
+
+  /** A click elsewhere closes the box (a click on a link opens it again, there). */
+  function onWindowMousedown(e: MouseEvent) {
+    if (bubble && !bubbleBox?.contains(e.target as Node)) bubble = null;
+    // No scrolling by dragging with the middle button over a link (it opens the link).
+    if (e.button === 1 && linkAt(e.target)) e.preventDefault();
+  }
+
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (bubble && e.key === "Escape") {
+      e.preventDefault();
+      bubble = null;
+    }
+  }
+
+  /** The table's own menu: copy the value (or the selected text), or open or copy a link. */
+  function oncontextmenu(e: MouseEvent) {
+    e.preventDefault();
+    bubble = null;
+    const cell = (e.target as Element | null)?.closest?.(".cell");
+    // Not for the row numbers, nor a spreadsheet's column letters.
+    if (!cell || cell.closest(".head.letters")) return;
+    const items: MenuItem[] = [];
+    const href = linkAt(e.target)?.getAttribute("href");
+    if (href) {
+      const email = isEmailLink(href);
+      items.push(
+        { label: email ? "Write Email" : "Open Link", action: () => openLink(href) },
+        { label: email ? "Copy Email Address" : "Copy Link", action: () => void copy(copyableAddress(href)) },
+        { kind: "separator" },
+      );
+    }
+    // Text selected in (or across) this value.
+    const selection = window.getSelection();
+    const selected = selection?.containsNode(cell, true) ? selection.toString() : "";
+    if (selected) items.push({ label: "Copy", action: () => void copy(selected) });
+    const value = cell.textContent ?? "";
+    if (value) items.push({ label: cell.getAttribute("role") === "columnheader" ? "Copy Column Name" : "Copy Cell", action: () => void copy(value) });
+    if (items.length) menu = { x: e.clientX, y: e.clientY, items };
+  }
 
   onMount(() => {
     scroller.focus({ preventScroll: true });
@@ -75,8 +195,33 @@
   });
 </script>
 
+<svelte:window onmousedown={onWindowMousedown} onkeydown={onWindowKeydown} onblur={() => (bubble = null)} onresize={() => (bubble = null)} />
+
+{#if notice}
+  <div class="table-notice" role="alert">
+    <CircleAlert size={15} />
+    <span>{notice}</span>
+    <button aria-label="Dismiss" onclick={() => (notice = null)}><X size={14} /></button>
+  </div>
+{/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex: the table scrolls with the keyboard -->
-<div class="table-scroll" bind:this={scroller} bind:clientHeight={height} onscroll={() => (top = scroller.scrollTop)} tabindex="0" role="region" aria-label="Table">
+<!-- Links are opened with the mouse (Ctrl+click, or Open in their box or menu). -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<div
+  class="table-scroll"
+  bind:this={scroller}
+  bind:clientHeight={height}
+  onscroll={() => {
+    top = scroller.scrollTop;
+    bubble = null;
+  }}
+  {onclick}
+  {onauxclick}
+  {oncontextmenu}
+  tabindex="0"
+  role="region"
+  aria-label="Table"
+>
   {#if !rows.length}
     <p class="note">{empty}</p>
   {:else}
@@ -95,7 +240,9 @@
           <span class="num" role="rowheader">{first + i + 1}</span>
           {#each columns as c (c)}
             {@const value = row[c] ?? ""}
-            <span class="cell" class:number={isNumber(value)} role="cell" title={hover(value)}>{value}</span>
+            {@const pieces = cellPieces(value)}
+            <!-- On one line: the cell's text is exactly the value. -->
+            <span class="cell" class:number={isNumber(value)} role="cell" title={bubble || isOneLink(pieces) ? undefined : hover(value)}>{#if pieces}{#each pieces as piece, k (k)}{#if piece.href}<a class="link" href={piece.href} tabindex="-1" draggable="false">{piece.text}</a>{:else}{piece.text}{/if}{/each}{:else}{value}{/if}</span>
           {/each}
         </div>
       {/each}
@@ -109,6 +256,29 @@
     {/if}
   {/if}
 </div>
+
+{#if bubble}
+  <!-- The box keeps the keyboard in the table (arrow keys still scroll it). -->
+  <div
+    class="link-bubble"
+    role="toolbar"
+    aria-label="Link"
+    tabindex="-1"
+    bind:this={bubbleBox}
+    style:left="{bubble.left}px"
+    style:top={bubble.above ? null : `${bubble.top}px`}
+    style:bottom={bubble.above ? `${window.innerHeight - bubble.bottom}px` : null}
+    onmousedown={(e) => e.preventDefault()}
+  >
+    <button class="url" title={copyableAddress(bubble.href)} onclick={() => bubble && openLink(bubble.href)}>{displayUrl(bubble.href)}</button>
+    <span class="sep"></span>
+    <button onclick={() => bubble && openLink(bubble.href)}>Open</button>
+    <button onclick={() => bubble && void copyFromBubble(bubble.href)}>{copied ? "Copied" : "Copy"}</button>
+  </div>
+{/if}
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+{/if}
 
 <style>
   .table-scroll {
@@ -169,6 +339,80 @@
     text-align: center;
     font-weight: 500;
     color: var(--text-secondary);
+  }
+  /* Links look as in notes. A click shows their box, so they show the pointing hand. */
+  .link {
+    color: var(--accent-strong);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent-strong) 45%, transparent);
+    text-underline-offset: 2px;
+    cursor: pointer;
+    -webkit-user-drag: none;
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+  /* As the link box in notes (Editor.svelte). */
+  .link-bubble {
+    position: fixed;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: min(520px, calc(100vw - 12px));
+    padding: 4px;
+    border: 1px solid var(--popover-border);
+    border-radius: var(--radius-md);
+    background: var(--bg-popover);
+    box-shadow: var(--shadow-popover);
+    font-size: 12px;
+    user-select: none;
+    cursor: default;
+  }
+  .link-bubble button {
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .link-bubble button:hover {
+    background: var(--bg-hover);
+  }
+  .link-bubble .url {
+    min-width: 0;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--accent-strong);
+    font-weight: 500;
+  }
+  .link-bubble .sep {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background: var(--separator-strong);
+  }
+  /* As in a Word document (WordView.svelte). */
+  .table-notice {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    background: color-mix(in srgb, var(--danger) 12%, var(--bg-editor));
+    border-bottom: 1px solid var(--separator);
+  }
+  .table-notice span {
+    flex: 1;
+  }
+  .table-notice button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
   }
   .note {
     margin: 12px 16px;

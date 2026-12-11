@@ -12,8 +12,8 @@ All notable changes to TuxNotes are listed here.
 - **Links are easier to work with.** The link menu (and the form for editing a link) has a clear edge, and in the dark look a slightly lighter background, so it stands out from the note. The link in it shows the pointing hand. While you hold `Ctrl`, links in notes and Markdown files show the pointing hand too, since `Ctrl`+click opens them.
 
 ### Locked notes
-- **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **When you leave the note**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.
-- The setting is now called **Ask for the password again**, and its choices say **without use** (for example "After 10 minutes without use"): they count from the last time you typed, clicked or moved the mouse in TuxNotes. The text under the setting explains the chosen option.
+- **Lock as soon as you leave the note.** Settings → General → Locked Notes has a new choice, **Right after leaving**: opening another note locks your locked notes again, so the next one asks for the password. They also lock after 5 minutes without use, in case you walk away with one open.
+- The setting is now called **Lock notes again** (it was "Lock locked notes again"), and its choice "Only when TuxNotes closes" is now **When app closes**. The text under it explains the chosen option, for example that the minutes count from the last time you typed, clicked or moved the mouse in TuxNotes.
 
 ### Files window
 - **CSV and TSV files as a table.** They open as a table with the column names at the top and the rows numbered; values in quotes keep their commas and line breaks, and semicolons, tabs and bars are recognized too. Big files open and scroll quickly. **Table / Text** in the status bar (or `Ctrl+Shift+M`) switches to the text to edit it; TuxNotes remembers your choice.

@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { autoLockHint, autoLockLabel, lockedMessage } from "./lockWording";
 import { AUTO_LOCK_CHOICES, LOCK_ON_LEAVE, idleLockMinutes } from "./stores/prefs.svelte";
 
-describe("Ask for the password again", () => {
+describe("Lock notes again", () => {
   it("lists the choices in order, leaving the note first", () => {
     expect(AUTO_LOCK_CHOICES.map(autoLockLabel)).toEqual([
-      "When you leave the note",
-      "After 5 minutes without use",
-      "After 10 minutes without use",
-      "After 30 minutes without use",
-      "After 1 hour without use",
-      "After TuxNotes closes",
+      "Right after leaving",
+      "After 5 minutes",
+      "After 10 minutes",
+      "After 30 minutes",
+      "After 1 hour",
+      "When app closes",
     ]);
   });
 
@@ -29,5 +29,11 @@ describe("Ask for the password again", () => {
   it("says a locked note that isn't on screen is simply locked", () => {
     expect(lockedMessage(10, false)).toBe("Note locked.");
     expect(lockedMessage(LOCK_ON_LEAVE, true)).toContain("until you leave it");
+  });
+
+  it("says until when a note on screen stays open", () => {
+    expect(lockedMessage(10, true)).toBe("Note locked. It stays open until you choose Lock Now, after 10 minutes without use or when TuxNotes closes.");
+    expect(lockedMessage(60, true)).toBe("Note locked. It stays open until you choose Lock Now, after an hour without use or when TuxNotes closes.");
+    expect(lockedMessage(0, true)).toBe("Note locked. It stays open until you choose Lock Now or when TuxNotes closes.");
   });
 });

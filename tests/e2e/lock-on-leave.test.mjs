@@ -1,4 +1,4 @@
-// Settings → General → "Ask for the password again: When you leave the note": leaving a
+// Settings → General → "Lock notes again: Right after leaving": leaving a
 // locked note locks all locked notes, so the next one asks for the password. Other choices
 // keep them open while you move between notes.
 import puppeteer from "puppeteer-core";
@@ -51,7 +51,7 @@ const unlock = async () => {
   await page.keyboard.press("Enter"); await sleep(500);
 };
 
-// --------------------------------------------------- When you leave the note
+// --------------------------------------------------- Right after leaving
 await start(-1);
 await open("b");
 await lockOpenNote(true);
@@ -94,20 +94,20 @@ check("…so they ask for the password", await lockScreen());
 // Settings shows the choice and explains it.
 await page.keyboard.down("Control"); await page.keyboard.press(","); await page.keyboard.up("Control"); await sleep(400);
 const setting = await page.evaluate(() => {
-  const select = document.querySelector('select[aria-label="Ask for the password again"]');
+  const select = document.querySelector('select[aria-label="Lock notes again"]');
   if (!select) return null;
   return { chosen: select.selectedOptions[0]?.textContent, choices: [...select.options].map((o) => o.textContent), hint: select.closest(".row").querySelector(".hint").textContent };
 });
-check("Settings: the choice is shown", setting?.chosen === "When you leave the note", JSON.stringify(setting));
-check("…with all choices", JSON.stringify(setting?.choices) === JSON.stringify(["When you leave the note", "After 5 minutes without use", "After 10 minutes without use", "After 30 minutes without use", "After 1 hour without use", "After TuxNotes closes"]), JSON.stringify(setting?.choices));
+check("Settings: the choice is shown", setting?.chosen === "Right after leaving", JSON.stringify(setting));
+check("…with all choices", JSON.stringify(setting?.choices) === JSON.stringify(["Right after leaving", "After 5 minutes", "After 10 minutes", "After 30 minutes", "After 1 hour", "When app closes"]), JSON.stringify(setting?.choices));
 check("…and what it means", setting?.hint.startsWith("As soon as you open another note."), setting?.hint);
-await page.select('select[aria-label="Ask for the password again"]', "30"); await sleep(150);
-const hint30 = await page.evaluate(() => document.querySelector('select[aria-label="Ask for the password again"]').closest(".row").querySelector(".hint").textContent);
+await page.select('select[aria-label="Lock notes again"]', "30"); await sleep(150);
+const hint30 = await page.evaluate(() => document.querySelector('select[aria-label="Lock notes again"]').closest(".row").querySelector(".hint").textContent);
 check("the explanation follows the choice", hint30 === "When you haven't typed, clicked or moved the mouse in TuxNotes for 30 minutes.", hint30);
 check("…and the choice is saved", (await page.evaluate(() => JSON.parse(localStorage.getItem("tuxnotes-prefs-v1")).autoLockMinutes)) === 30);
 await page.keyboard.press("Escape"); await sleep(200);
 
-// --------------------------------------------------- After 10 minutes without use
+// --------------------------------------------------- After 10 minutes
 await start(10);
 await open("b");
 await lockOpenNote(true);

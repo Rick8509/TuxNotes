@@ -435,7 +435,7 @@ class AppState {
 
   // ----------------------------------------------------------------- notes
 
-  /** "Ask for the password again: When you leave the note": leaving any note while locked
+  /** "Lock notes again: Right after leaving": leaving any note while locked
    *  notes are open locks them all, so the next locked note asks for the password. */
   private async lockOnLeaving(nextId: string | null) {
     if (prefs.autoLockMinutes !== LOCK_ON_LEAVE || !this.lock.unlocked || this.current?.id === nextId) return;

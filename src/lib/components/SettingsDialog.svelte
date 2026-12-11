@@ -359,12 +359,12 @@
           </div>
           <div class="row">
             <div class="label">
-              <span>Ask for the password again</span>
+              <span>Lock notes again</span>
               <span class="hint">{autoLockHint(prefs.autoLockMinutes)}</span>
             </div>
             <select
               value={String(prefs.autoLockMinutes)}
-              aria-label="Ask for the password again"
+              aria-label="Lock notes again"
               onchange={(e) => prefs.set("autoLockMinutes", Number(e.currentTarget.value) as AutoLock)}
             >
               {#each AUTO_LOCK_CHOICES as m (m)}

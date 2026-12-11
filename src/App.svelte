@@ -92,7 +92,7 @@
     });
 
     // Lock locked notes again after a while without using TuxNotes (Settings → General →
-    // Ask for the password again; leaving the note is handled in the app store).
+    // Lock notes again; leaving the note is handled in the app store).
     let lastActivity = Date.now();
     const onActivity = () => (lastActivity = Date.now());
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;

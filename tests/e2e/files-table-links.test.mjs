@@ -170,17 +170,17 @@ check("a right-click on any other value: Copy Cell", JSON.stringify(s.menu) === 
 await page.evaluate(() => document.querySelector(".menu[role=menu] button").click()); await sleep(150);
 check("…which copies it", JSON.stringify((await state()).copied) === JSON.stringify(["Asked for a quote"]));
 await rightClick(await cellPoint("Website"));
-check("…on a column name: Copy Column Name", JSON.stringify((await state()).menu) === JSON.stringify(["Copy Column Name"]), JSON.stringify((await state()).menu));
-await closeMenu();
+check("…on a column name: Copy Column (b31) and Copy Column Name", JSON.stringify((await state()).menu) === JSON.stringify(["Copy Column", "Copy Column Name"]), JSON.stringify((await state()).menu));
+await closeMenu(); await page.keyboard.press("Escape"); await sleep(100);
 const shown = await page.evaluate(() => {
   const res = {};
   const fire = (el, name) => { const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 100 }); el.dispatchEvent(ev); res[name] = ev.defaultPrevented; };
-  fire(document.querySelector(".table-scroll .row:not(.head) .num"), "number");
+  fire(document.querySelector(".table-scroll .head .num"), "corner");
   fire([...document.querySelectorAll(".table-scroll .row:not(.head) .cell")].find((c) => c.textContent === ""), "empty");
   return res;
 });
 s = await state();
-check("…row numbers and empty values have no menu (nor the web view's own menu)", shown.number && shown.empty && s.menu === null, JSON.stringify({ shown, menu: s.menu }));
+check("…the corner above the row numbers and empty values have no menu (nor the web view's own menu)", shown.corner && shown.empty && s.menu === null, JSON.stringify({ shown, menu: s.menu }));
 
 // 6. Near the edges, and the file unchanged.
 await page.setViewport({ width: 420, height: 190 }); await sleep(300);
@@ -208,7 +208,8 @@ await clickLink("team@example.com");
 check("…with the box", JSON.stringify((await state()).bubble) === JSON.stringify(["team@example.com", "Open", "Copy"]), JSON.stringify(await state()));
 await page.keyboard.press("Escape"); await sleep(100);
 await rightClick(await cellPoint("A"));
-check("…and no menu for the column letters", (await state()).menu === null, JSON.stringify((await state()).menu));
+check("…and Copy Column on the column letters (b31)", JSON.stringify((await state()).menu) === JSON.stringify(["Copy Column"]), JSON.stringify((await state()).menu));
+await closeMenu();
 
 check("no page errors", errors.length === 0, errors.join(" | "));
 await b.close();

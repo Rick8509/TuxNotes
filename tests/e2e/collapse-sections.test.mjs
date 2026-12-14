@@ -35,6 +35,11 @@ await page.evaluate(() => {
         h(3, "B extra"), p("Small print."),
         h(2, "C. Folders"), table(["#", "Try"], ["C1", "New folder"]),
       ], 1000),
+      note("trip", "Trip plan", [
+        h(2, "Packing"), p("Passport"),
+        h(2, "Hotel"), p("Room 12"), { type: "paragraph" }, { type: "paragraph" },
+        { type: "horizontalRule" }, p("Text after a divider"), p("Last line"),
+      ], 60_000),
       note("other", "Other note", [p("Plain text")], 90_000),
     ],
   }));
@@ -119,6 +124,7 @@ check("⋯ → Expand All Sections", (await menu("Expand All Sections")) && JSON
 
 // Command palette: the section the cursor is in
 await putCursor("Some basics.", true);
+await sleep(200); // let the editor see where the cursor went before the shortcut
 const palette = async (q) => { await page.keyboard.down("Control"); await page.keyboard.down("Shift"); await page.keyboard.press("P"); await page.keyboard.up("Shift"); await page.keyboard.up("Control"); await sleep(250); await page.keyboard.type(q); await sleep(350); await page.keyboard.press("Enter"); await sleep(400); };
 await palette("collapse or");
 check("the palette collapses the cursor's section", !(await visible()).includes("Some basics.") && (await cursorIn()) === "B. Notes", `${await cursorIn()} ${JSON.stringify(await visible())}`);
@@ -134,6 +140,25 @@ await page.keyboard.press("Enter"); await page.keyboard.type("new line"); await 
 check("Enter after a collapsed heading opens it, so the new line shows", (await visible()).includes("new line") && (await visible()).includes("table B1"), JSON.stringify(await visible()));
 const all = JSON.parse(await content());
 check("nothing got lost", all.content.length === JSON.parse(before).content.length + 1 && JSON.stringify(all).includes("zebra"));
+
+// b11: a divider ends a section, so the last one doesn't hide the rest of the note
+await page.click('.note[data-id="trip"]'); await sleep(500);
+const tripView = () => page.evaluate(() => [...document.querySelectorAll(".prose > *")].filter((e) => e.getClientRects().length).map((e) => (e.tagName === "HR" ? "---" : e.textContent || "(empty)")));
+const TRIP = ["Trip plan", "Packing", "Passport", "Hotel", "Room 12", "(empty)", "(empty)", "---", "Text after a divider", "Last line"];
+check("divider note shown in full", JSON.stringify(await tripView()) === JSON.stringify(TRIP), JSON.stringify(await tripView()));
+await arrow("Hotel");
+check("collapsing the last section stops at the divider", JSON.stringify(await tripView()) === JSON.stringify(["Trip plan", "Packing", "Passport", "Hotel", "---", "Text after a divider", "Last line"]), JSON.stringify(await tripView()));
+await putCursor("Last line", true);
+await page.keyboard.type(" here"); await sleep(900);
+check("typing below the divider keeps the section collapsed", (await tripView()).includes("Last line here") && !(await tripView()).includes("Room 12"), JSON.stringify(await tripView()));
+await arrow("Packing");
+check("…next to another collapsed section", JSON.stringify(await tripView()) === JSON.stringify(["Trip plan", "Packing", "Hotel", "---", "Text after a divider", "Last line here"]), JSON.stringify(await tripView()));
+await arrow("Packing");
+await putCursor("Text after a divider", false);
+await page.keyboard.press("Backspace"); await sleep(600);
+const afterDelete = await tripView();
+check("deleting the divider (Backspace below it) opens the section again, so nothing you see disappears", JSON.stringify(afterDelete) === JSON.stringify(["Trip plan", "Packing", "Passport", "Hotel", "Room 12", "(empty)", "(empty)", "Text after a divider", "Last line here"]), JSON.stringify(afterDelete));
+check("…and the cursor stays where it was", (await cursorIn()) === "Text after a divider", String(await cursorIn()));
 
 console.log(`\n${failures ? failures + " FAILED" : "ALL PASSED"} | page errors: ${errors.length ? JSON.stringify(errors) : "none"}`);
 await b.close();

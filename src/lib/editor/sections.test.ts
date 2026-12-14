@@ -9,11 +9,13 @@ const schema = new Schema({
     paragraph: { group: "block", content: "text*" },
     heading: { group: "block", content: "text*", attrs: { level: { default: 2 } } },
     quote: { group: "block", content: "block+" },
+    horizontalRule: { group: "block" },
     text: {},
   },
 });
 const h = (level: number, t: string) => schema.node("heading", { level }, t ? [schema.text(t)] : []);
 const p = (t = "") => schema.node("paragraph", null, t ? [schema.text(t)] : []);
+const hr = () => schema.node("horizontalRule");
 const docOf = (...blocks: ReturnType<typeof p>[]) => schema.node("doc", null, blocks);
 
 const plugin = Sections.config.addProseMirrorPlugins!.call({ options: { onchange: () => {} } } as never)[0];
@@ -31,6 +33,35 @@ describe("sections", () => {
       ["A.1", 4, 6],
       ["B", 6, 8],
     ]);
+  });
+
+  it("end at a divider, which stays visible with what's after it (b11)", () => {
+    const doc = docOf(p("Trip"), h(2, "Packing"), p("passport"), h(2, "Hotel"), p("room 12"), p(), p(), hr(), p("after"), p("last"));
+    expect(findSections(doc).map((s) => [s.text, s.index, s.endIndex])).toEqual([
+      ["Packing", 1, 3],
+      ["Hotel", 3, 7],
+    ]);
+    const s = collapse(stateOf(doc), "Hotel");
+    const hidden: string[] = [];
+    getSections(s)!.decorations.find().forEach((d) => {
+      if ((d as unknown as { type: { attrs: { class: string } } }).type.attrs.class.includes("section-hidden")) hidden.push(s.doc.nodeAt(d.from)!.textContent || "(empty)");
+    });
+    expect(hidden).toEqual(["room 12", "(empty)", "(empty)"]);
+  });
+
+  it("a divider ends the smaller sections inside a bigger one too", () => {
+    const doc = docOf(p("Plan"), h(2, "A"), p("a"), h(3, "A.1"), p("sub"), hr(), p("free"), h(2, "B"), p("b"));
+    expect(findSections(doc).map((s) => [s.text, s.index, s.endIndex])).toEqual([
+      ["A", 1, 5],
+      ["A.1", 3, 5],
+      ["B", 7, 9],
+    ]);
+  });
+
+  it("a heading with only a divider under it has nothing to collapse; a divider in a quote doesn't end anything", () => {
+    expect(findSections(docOf(p("t"), h(2, "Empty"), hr(), p("x"))).length).toBe(0);
+    const doc = docOf(p("t"), h(2, "A"), schema.node("quote", null, [p("q"), hr()]), p("still A"));
+    expect(findSections(doc).map((s) => [s.text, s.endIndex])).toEqual([["A", 4]]);
   });
 
   it("leave out the title, empty sections and headings inside other blocks", () => {

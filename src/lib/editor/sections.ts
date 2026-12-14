@@ -1,5 +1,6 @@
 // Collapsible sections: a heading and everything under it, up to the next heading of the
-// same or a higher level. Only the view changes: nothing is written into the note, so
+// same or a higher level, or up to a divider (b11: so the last section doesn't have to reach
+// to the end of the note). Only the view changes: nothing is written into the note, so
 // saving, search, exports, backups and older TuxNotes versions never notice.
 //
 // The arrow is drawn in the margin by CSS (styles/prose.css) from classes put on the
@@ -24,7 +25,8 @@ export interface Section {
 }
 
 /** The note's sections. The first line is the note's title, not a section; a heading with
- *  nothing under it can't be collapsed. Headings inside lists, quotes or tables don't count. */
+ *  nothing under it can't be collapsed. A divider ends every section above it: it's a line
+ *  across the whole note. Headings and dividers inside lists, quotes or tables don't count. */
 export function findSections(doc: PMNode): Section[] {
   const out: Section[] = [];
   const open: Section[] = [];
@@ -36,6 +38,7 @@ export function findSections(doc: PMNode): Section[] {
     }
   };
   doc.forEach((node, pos, index) => {
+    if (node.type.name === "horizontalRule") return closeDownTo(0, index, pos);
     if (node.type.name !== "heading" || index === 0) return;
     const level = node.attrs.level as number;
     closeDownTo(level, index, pos);

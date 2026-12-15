@@ -8,6 +8,8 @@
 // Pasted text isn't checked by WebKit either: the lines with pasted text get the same, after
 // the same quiet moment (b27).
 // - Only the note on screen, once. Nothing while no note is open or the window is hidden.
+// - Nothing while a dialog covers the note (Settings, where spell checking is turned on): the
+//   app behind it is inert, and WebKit doesn't check inert text. It waits until it's closed.
 // - It waits RECHECK_DELAY first, so moving through the note list doesn't check every note.
 // - Any key, click or edit stops it at once; it carries on after the same quiet moment.
 // - The note isn't changed: the editor doesn't even see the cursor move.
@@ -225,6 +227,11 @@ class Recheck {
     } else this.arm();
   };
 
+  /** A dialog covers the note (the app behind it is inert): WebKit wouldn't check its words. */
+  private covered(): boolean {
+    return !!this.view.dom.closest("[inert]");
+  }
+
   /** Whether checking can happen at all: spell checking on, and WebKit. */
   private wanted(): boolean {
     return this.enabled() && engineNeedsRecheck() && this.view.dom.isConnected;
@@ -248,6 +255,8 @@ class Recheck {
   private start() {
     if (!this.pending || this.run) return;
     if (!this.wanted() || this.view.dom.ownerDocument.visibilityState === "hidden") return this.arm();
+    // Behind a dialog: try again after another quiet moment (b14).
+    if (this.covered()) return this.arm();
     // A note you can't edit (in Recently Deleted) isn't spell-checked at all.
     if (!this.view.editable) {
       this.drop();
@@ -315,6 +324,12 @@ class Recheck {
       // WebKit checks the word the cursor left once the page has a moment.
       await this.pause();
       if (this.run !== run) return false;
+      // A dialog opened on its own (no key or click): carry on once it's closed.
+      if (this.covered()) {
+        this.stop();
+        this.arm();
+        return false;
+      }
     }
     this.done.add(text);
     return true;

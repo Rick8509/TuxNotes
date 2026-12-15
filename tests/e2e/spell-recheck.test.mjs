@@ -4,7 +4,7 @@
 // make TuxNotes do it, and follows it through the editor's data-spell-recheck mark.
 // Checked: only the open note, once, 1.5 s after opening; nothing in the note changes; the
 // cursor and focus stay where they were; typing stops it and goes where you typed; nothing
-// while spell checking is off, no note is open or the window is hidden.
+// while spell checking is off, no note is open, the window is hidden or a dialog covers the note.
 import puppeteer from "puppeteer-core";
 const BASE = process.env.BASE_URL ?? "http://localhost:4173";
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
@@ -178,6 +178,18 @@ await page.click('button[aria-label="Settings"]'); await sleep(300);
 await page.evaluate(() => [...document.querySelectorAll(".window .row")].find((r) => r.textContent.includes("Check spelling while typing")).querySelector("input").click());
 await page.keyboard.press("Escape"); await sleep(200);
 check("turning it on checks the open note (with the word pasted while it was off)", (await waitFor("done", 5000)) && (await status()).words === 9, JSON.stringify(await status()));
+
+// Turned off and on again while Settings stays open (b14): the note behind Settings can't be
+// checked (WebKit leaves inert text alone), so it waits until Settings is closed.
+const spellSwitch = () => page.evaluate(() => [...document.querySelectorAll(".window .row")].find((r) => r.textContent.includes("Check spelling while typing")).querySelector("input").click());
+await page.click('button[aria-label="Settings"]'); await sleep(300);
+await spellSwitch(); await sleep(300); await spellSwitch();
+await sleep(3000);
+let st = await status();
+check("Settings still open 3 s after turning it on: still waiting", st.state === "waiting" && st.words === 0, JSON.stringify(st));
+check("…the note behind Settings is inert", await page.evaluate(() => !!document.querySelector(".note-page .prose").closest("[inert]")));
+await page.keyboard.press("Escape"); await sleep(200);
+check("closing Settings checks the note then", (await waitFor("done", 5000)) && (await status()).words === 9, JSON.stringify(await status()));
 
 // The Files window: a Markdown file's page is checked too
 await page.evaluate(() => localStorage.setItem("tuxnotes-mock-files", JSON.stringify([{ path: "/home/you/Documents/todo.md", text: "# Todoo\n\nBuyy some breadd.\n\n```\nnot chekced\n```\n" }])));

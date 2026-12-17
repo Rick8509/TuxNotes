@@ -2,11 +2,10 @@
   import { onMount, tick, untrack } from "svelte";
   import { Editor, Extension, getMarkRange } from "@tiptap/core";
   import { Placeholder } from "@tiptap/extensions";
-  import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
+  import { EditorState, NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
   import type { EditorView } from "@tiptap/pm/view";
   import { ChevronDown, ChevronUp, Ellipsis, LockOpen, Maximize2, Minimize2, Pin, PinOff, RotateCcw, Search, SquarePen, Trash2 } from "@lucide/svelte";
   import LockedNote from "./LockedNote.svelte";
-  import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, errorText, isTauri } from "../api";
   import { NOTE_DRAG_TYPE } from "../dnd";
   import { nodeForAttachment, parseImageWidth } from "../editor/attachmentNodes";
@@ -14,12 +13,26 @@
   import ImageEditor from "./ImageEditor.svelte";
   import { contentExtensions } from "../editor/content";
   import { ChecklistSort, checklistActions } from "../editor/checklist";
+  import {
+    Sections,
+    collapseAllSections,
+    expandAllSections,
+    getSections,
+    toggleSectionAtCursor,
+    visibleEnd,
+    withCollapsed,
+  } from "../editor/sections";
+  import { getCollapsed, setCollapsed } from "../collapsed";
+  import { cursorBeside } from "../editor/marginClick";
+  import { RightClickWord } from "../editor/rightClickWord";
+  import { SideCursorExtension } from "../editor/sideCursor";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
+  import { SpellRecheck, recheckSpelling } from "../editor/spellRecheck";
   import { exitSuggestion } from "@tiptap/suggestion";
   import { formatEditorDate } from "../format";
   import { exportMarkdown, exportPdf, importMarkdown, printNote } from "../importExport";
-  import { displayUrl, isOpenableUrl } from "../links";
+  import { displayUrl, isOpenableUrl, linkClick } from "../links";
   import { tableMenuItems } from "../tableMenu";
   import { extractText } from "../text";
   import { app } from "../stores/app.svelte";
@@ -141,6 +154,14 @@
   // Settings → Spelling off: no underlines in the note (WebKit's checker is off too).
   $effect(() => {
     editor?.view.dom.setAttribute("spellcheck", String(prefs.spellCheck));
+  });
+
+  // Spell checking turned on, or other languages: check the open note's text again (b14).
+  $effect(() => {
+    const on = prefs.spellCheck;
+    void JSON.stringify(prefs.spellLanguages);
+    const ed = editor;
+    if (on && ed) untrack(() => loadedId && !unsupported && recheckSpelling(ed.view));
   });
 
   // Screen readers: the note (which keeps the focus) points at the highlighted command.
@@ -271,7 +292,7 @@
 
   function openUrlSafely(href: string) {
     if (!isOpenableUrl(href)) return;
-    if (isTauri) openUrl(href).catch((e) => app.showError(`Couldn't open the link: ${e}`));
+    if (isTauri) api.openLink(href).catch((e) => app.showError(`Couldn't open the link: ${e}`));
     else window.open(href, "_blank", "noopener");
   }
 
@@ -316,11 +337,7 @@
 
   /** Ctrl+click (or middle-click) a link to open it in the web browser. */
   function openLink(event: MouseEvent): boolean {
-    const link = (event.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
-    if (!link || !(event.ctrlKey || event.metaKey || event.button === 1)) return false;
-    event.preventDefault();
-    openUrlSafely(link.href);
-    return true;
+    return linkClick(event, openUrlSafely);
   }
 
   /** A note's JSON for saving. The default first line (title) isn't written, so notes stay
@@ -375,6 +392,35 @@
     const next = ed.state.doc.resolve(after).nodeAfter;
     if (next?.isTextblock) ed.commands.setTextSelection(after + 1);
     else ed.chain().insertContentAt(after, { type: "paragraph" }).setTextSelection(after + 1).run();
+  }
+
+  /**
+   * Files dropped on the window from a file manager (the app catches those drops; see
+   * api.onFilesDropped). Dropped on the note's page, they're attached where they landed:
+   * on a line like a drop anywhere, beside or below the text like a click there.
+   */
+  async function attachDropped(x: number, y: number) {
+    const ed = editor;
+    const noteId = loadedId;
+    const target = document.elementFromPoint(x, y);
+    if (!ed || !noteId || !ed.isEditable || hidden || !target || !scroller.contains(target)) return;
+    const view = ed.view;
+    let pos = view.dom.contains(target) ? view.posAtCoords({ left: x, top: y })?.pos : undefined;
+    if (pos == null) {
+      const shown = [...view.dom.children].filter((el) => el.getClientRects().length);
+      const last = shown[shown.length - 1];
+      const beside = last && y < last.getBoundingClientRect().bottom ? cursorBeside(view, x, y) : null;
+      pos = beside ? beside.from : Selection.atEnd(ed.state.doc).from;
+    }
+    try {
+      const { attachments, errors } = await api.attachDroppedFiles(noteId);
+      if (attachments.length && loadedId === noteId) {
+        insertAttachments(ed, attachments.map(nodeForAttachment), Math.min(pos, ed.state.doc.content.size));
+      }
+      if (errors.length) app.showError(errors.join(" "));
+    } catch (e) {
+      app.showError(e);
+    }
   }
 
   /** Toolbar paperclip: pick files with the system file picker. */
@@ -646,6 +692,7 @@
     // A locked note that's hidden has nothing to show, export or copy.
     const visible = !!cur && cur.content !== null;
     const active = !!cur && !cur.deletedAt;
+    const sections = editor ? getSections(editor.state) : undefined;
     tableMenu = {
       x: r.right - 230,
       y: r.bottom + 4,
@@ -661,6 +708,13 @@
         { label: "Duplicate Note", action: () => cur && app.duplicateNote(cur.id), disabled: !active || !!cur?.isLocked },
         { label: "Note Info…", action: () => app.flush().then(() => (app.showNoteInfo = true)), disabled: !visible },
         { kind: "separator" },
+        {
+          label: "Collapse All Sections",
+          action: () => runSectionCommand("collapse"),
+          disabled: !visible || !sections || sections.collapsed.size === sections.sections.length,
+        },
+        { label: "Expand All Sections", action: () => runSectionCommand("expand"), disabled: !visible || !sections?.collapsed.size },
+        { kind: "separator" },
         { label: "Export as Markdown…", action: exportMarkdown, disabled: !visible },
         { label: "Export as PDF…", action: exportPdf, disabled: !visible },
         { label: "Print…", action: printNote, disabled: !visible },
@@ -673,9 +727,46 @@
     };
   }
 
-  /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes. */
+  /** The cursor at the end of the text you can see (a collapsed last section stays collapsed). */
+  function focusEnd(ed: Editor) {
+    ed.commands.focus(visibleEnd(ed.state));
+  }
+
+  /** Collapse/expand sections, from the ⋯ menu and the command palette. */
+  function runSectionCommand(action: "toggle" | "collapse" | "expand") {
+    const ed = editor;
+    if (!ed || !loadedId) return;
+    if (action === "toggle") {
+      if (!toggleSectionAtCursor(ed.view)) app.showInfo("Put the cursor under a heading (or on it) to collapse its section.");
+    } else if (!(action === "collapse" ? collapseAllSections(ed.view) : expandAllSections(ed.view))) {
+      app.showInfo("This note has no headings with something under them.");
+    }
+  }
+
+  $effect(() => {
+    const request = app.sectionRequest;
+    if (request) untrack(() => runSectionCommand(request.action));
+  });
+
+  /** Where the last mouse press in the note's page started. */
+  let pressedOn: EventTarget | null = null;
+
+  /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes.
+   *  Clicking the margin beside a line puts it on that line: at its start from the left, at
+   *  its end from the right. Next to a table, picture, file or divider: the tall cursor on
+   *  that side of it (editor/sideCursor.ts). */
   function onScrollerClick(e: MouseEvent) {
-    if (e.target === scroller && editor?.isEditable) editor.commands.focus("end");
+    const ed = editor;
+    // Only a click that started there too: not one pressed on a fold arrow (or anything
+    // else) that ended over the margin because the note moved under the mouse meanwhile.
+    if (e.target !== scroller || pressedOn !== scroller || !ed?.isEditable) return;
+    const shown = [...ed.view.dom.children].filter((el) => el.getClientRects().length);
+    const last = shown[shown.length - 1];
+    if (!last || e.clientY >= last.getBoundingClientRect().bottom) return focusEnd(ed);
+    const selection = cursorBeside(ed.view, e.clientX, e.clientY);
+    if (!selection) return focusEnd(ed);
+    ed.view.focus();
+    ed.view.dispatch(ed.state.tr.setSelection(selection).scrollIntoView());
   }
 
   onMount(() => {
@@ -685,7 +776,16 @@
         ...contentExtensions(),
         // Settings → General → "Move checked items to the bottom".
         ChecklistSort.configure({ enabled: () => prefs.sortChecked }),
+        Sections.configure({
+          onchange: (keys) => {
+            if (loadedId && !unsupported) setCollapsed(loadedId, keys, !!app.current?.isLocked);
+          },
+        }),
         SearchHighlight,
+        RightClickWord,
+        // Underlines for mistakes already in the note (b14).
+        SpellRecheck.configure({ enabled: () => prefs.spellCheck }),
+        SideCursorExtension,
         Placeholder.configure({
           // An empty note: "Start writing…". The empty line you're on: how to insert things.
           placeholder: ({ editor: e, node }) =>
@@ -733,7 +833,14 @@
       },
     });
     editor = ed;
+    app.readEditor = () => ({ id: loadedId, content: noteJSON(ed.state.doc) });
+    let stopDrops: (() => void) | null = null;
+    let closed = false;
+    void api.onFilesDropped(({ x, y }) => void attachDropped(x, y)).then((stop) => (closed ? stop() : (stopDrops = stop)));
     return () => {
+      closed = true;
+      stopDrops?.();
+      app.readEditor = null;
       void app.flush();
       ed.destroy();
       editor = null;
@@ -753,6 +860,7 @@
 
   function loadNote(ed: Editor, note: typeof app.current) {
     const hiddenNow = !!note && note.content === null;
+    let opened = false;
     // The reload counter changes when the note was changed outside TuxNotes.
     const key = note ? `${note.id}${hiddenNow ? ":hidden" : ""}:${app.outsideReload}` : null;
     if (key !== loadedKey) {
@@ -782,21 +890,26 @@
         });
       }
       const selection = sameNote ? TextSelection.near(doc.resolve(Math.min(keepCursor, doc.content.size))) : undefined;
-      ed.view.updateState(EditorState.create({ doc, plugins: ed.state.plugins, selection }));
+      const state = EditorState.create({ doc, plugins: ed.state.plugins, selection });
+      const collapsed = loadedId && !unsupported ? getCollapsed(loadedId, !!note?.isLocked) : [];
+      ed.view.updateState(withCollapsed(state, collapsed));
       scroller.scrollTop = sameNote ? keepScroll : 0;
       // A fresh state has no highlights: re-run the find bar or search-word highlights.
       if (findOpen && findQuery) runFind();
       else applySearchHighlight(ed, true);
       version++;
+      opened = true;
     }
     const editable = !!note && !note.deletedAt && !unsupported && !hiddenNow;
     if (ed.isEditable !== editable) ed.setEditable(editable, false);
+    // WebKit underlines only typed words: check the text the note opened with (b14).
+    if (opened && loadedId && !unsupported) recheckSpelling(ed.view);
   }
 
   $effect(() => {
     const ed = editor;
     // (A hidden locked note: its lock screen takes the focus instead.)
-    if (app.focusEditorTick && ed) untrack(() => !hidden && ed.commands.focus("end"));
+    if (app.focusEditorTick && ed) untrack(() => !hidden && focusEnd(ed));
   });
 
   const note = $derived(app.current);
@@ -899,6 +1012,7 @@
     class:hidden={!note || hidden}
     style:--editor-font-size="{TEXT_SIZE_PX[prefs.textSize]}px"
     bind:this={scroller}
+    onmousedown={(e) => (pressedOn = e.target)}
     onclick={onScrollerClick}
   >
     <div class="date">{note ? formatEditorDate(note.updatedAt) : ""}</div>
@@ -1180,9 +1294,10 @@
     gap: 2px;
     max-width: 320px;
     padding: 4px;
+    border: 1px solid var(--popover-border);
     border-radius: var(--radius-md);
-    background: var(--bg-list);
-    box-shadow: var(--shadow-pop);
+    background: var(--bg-popover);
+    box-shadow: var(--shadow-popover);
     font-size: 12px;
     user-select: none;
     cursor: default;
@@ -1198,6 +1313,8 @@
   }
   .link-bubble .url {
     min-width: 0;
+    /* It's the link: a click opens it (b21). */
+    cursor: pointer;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--accent-strong);

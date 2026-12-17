@@ -1,11 +1,13 @@
 <script lang="ts">
   // The Files window: text and code files opened from "Open With", the Open dialog,
   // drops or the command line, one tab each. They stay files on disk (not notes).
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
-  import { ChevronDown, CircleAlert, FileCode, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
+  import { ChevronDown, CircleAlert, FileCode, FileSpreadsheet, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
   import { api, errorText, isTauri } from "../lib/api";
+  import { showLinkCursorWithCtrl } from "../lib/links";
+  import { isTab } from "../lib/keys";
   import { CHANGED_ON_DISK, UNMAPPABLE } from "../lib/types";
   import FilesDialog, { type DialogButton, type DialogRequest } from "./FilesDialog.svelte";
   import type { FileTab } from "./files.svelte";
@@ -15,6 +17,11 @@
   import CodeView, { type CursorInfo } from "./CodeView.svelte";
   import LanguagePicker from "./LanguagePicker.svelte";
   import MarkdownPage from "./MarkdownPage.svelte";
+  import SpreadsheetView from "./SpreadsheetView.svelte";
+  import WordView from "./WordView.svelte";
+  import { isWordFile } from "./word";
+  import TableView from "./TableView.svelte";
+  import { SEPARATORS, columnCount, guessSeparator, isSpreadsheetFile, isTableFile, parseDelimited } from "./table";
   import { files } from "./files.svelte";
   import { filesPrefs } from "./filesPrefs.svelte";
 
@@ -45,6 +52,33 @@
     markdownPage?.flush();
     filesPrefs.setMarkdownView(filesPrefs.markdownView === "formatted" ? "text" : "formatted");
   }
+
+  const isTable = (tab: FileTab | null | undefined) => !!tab && isTableFile(tab.name);
+  /** The active tab is a CSV/TSV file shown as a table (b26). */
+  const tableShown = $derived(!!viewTab && viewTab.id === active?.id && isTable(viewTab) && filesPrefs.tableView === "table");
+  const tableId = $derived(tableShown && viewTab ? viewTab.id : null);
+  /** The table's rows: read when the table is shown (with any edits made as text) or the
+   *  file is reloaded, not on every change to the tab. */
+  const table = $derived.by(() => {
+    const id = tableId;
+    if (!id) return null;
+    void reloads[id];
+    return untrack(() => {
+      const tab = files.tabs.find((t) => t.id === id);
+      const text = codeView?.getText(id) ?? tab?.file?.text ?? "";
+      const separator = guessSeparator(tab?.name ?? "", text);
+      const rows = parseDelimited(text, separator);
+      return { rows, separator, columns: columnCount(rows) };
+    });
+  });
+
+  function toggleTableView() {
+    filesPrefs.setTableView(filesPrefs.tableView === "table" ? "text" : "table");
+  }
+
+  /** The sheet shown in each spreadsheet tab (b26). */
+  let sheetIndex = $state<Record<string, number>>({});
+  const currentSheet = $derived(active?.sheet ? active.sheet.sheets[Math.min(sheetIndex[active.id] ?? 0, active.sheet.sheets.length - 1)] : undefined);
   /** A message above the text (a failed save, …). */
   let notice = $state<string | null>(null);
 
@@ -150,6 +184,17 @@
     // Edits still waiting in the formatted view count as edits.
     markdownPage?.flush();
     for (const tab of [...files.tabs]) {
+      // A spreadsheet or Word document (view only) is read again when it changes.
+      const shown = tab.state === "ready" ? (tab.sheet ?? tab.doc) : undefined;
+      if (shown) {
+        try {
+          const status = await api.fileStatus(tab.id);
+          if (status.exists && (status.modified !== shown.modified || status.size !== shown.size)) await files.load(tab.id);
+        } catch {
+          /* next time */
+        }
+        continue;
+      }
       if (tab.state !== "ready" || !tab.file) continue;
       let status;
       try {
@@ -198,7 +243,7 @@
   }
 
   /** Plain text files get a text icon, everything else a code icon. */
-  const isPlainText = (name: string) => /\.(txt|text|md|markdown|log|rst|csv)$/i.test(name) || !name.includes(".");
+  const isPlainText = (name: string) => /\.(txt|text|md|markdown|log|rst)$/i.test(name) || !name.includes(".");
 
   async function openDialog() {
     try {
@@ -221,10 +266,14 @@
     if (!mod || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === "m" && e.shiftKey) {
-      // Ctrl+Shift+M: a Markdown file as a formatted page, or as Markdown text.
+      // Ctrl+Shift+M: a Markdown file as a formatted page, or as Markdown text; a CSV file
+      // as a table, or as text.
       if (isMarkdown(active)) {
         e.preventDefault();
         toggleMarkdownView();
+      } else if (isTable(active)) {
+        e.preventDefault();
+        toggleTableView();
       }
     } else if (key === "o" && !e.shiftKey) {
       e.preventDefault();
@@ -235,9 +284,9 @@
     } else if (key === "w" && !e.shiftKey) {
       e.preventDefault();
       if (files.activeId) void closeTab(files.activeId);
-    } else if (e.key === "Tab" || e.key === "PageDown" || e.key === "PageUp") {
+    } else if (isTab(e) || e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
-      files.step(e.key === "PageUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1);
+      files.step(e.key === "PageUp" || (isTab(e) && e.shiftKey) ? -1 : 1);
     }
   }
 
@@ -251,7 +300,7 @@
   onMount(() => {
     identity.load();
     void files.pull();
-    const cleanups: (() => void)[] = [];
+    const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
     // Notice files changed by other programs (on focus, and every few seconds when visible).
     const check = () => {
       if (document.visibilityState === "visible" && !dialog) void checkDisk();
@@ -313,7 +362,7 @@
           onauxclick={(e) => e.button === 1 && closeTab(tab.id)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (files.activeId = tab.id)}
         >
-          {#if isPlainText(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
+          {#if isTable(tab) || isSpreadsheetFile(tab.name)}<FileSpreadsheet size={14} />{:else if isPlainText(tab.name) || isWordFile(tab.name)}<FileText size={14} />{:else}<FileCode size={14} />{/if}
           <span class="name">{tab.name}</span>
           <button
             class="close"
@@ -342,7 +391,7 @@
     <!-- The code view stays alive (hidden) while a tab that's loading or can't be shown is
          active: it holds every tab's text, including unsaved changes. -->
     {#if viewTab?.file}
-      <div class="code-area" class:hidden={viewTab.id !== active?.id}>
+      <div class="code-area" class:hidden={viewTab.id !== active?.id} class:covered={formatted || !!table}>
         {#if notice}
           <div class="banner error" role="alert">
             <CircleAlert size={15} />
@@ -367,14 +416,21 @@
           {#key `${viewTab.id}:${reloads[viewTab.id] ?? 0}`}
             <MarkdownPage
               bind:this={markdownPage}
+              fileId={viewTab.id}
               text={codeView?.getText(viewTab.id) ?? viewTab.file.text}
               readOnly={viewTab.file.readOnly}
               onchange={(markdown) => viewTab && codeView?.editText(viewTab.id, markdown)}
+              onerror={(message) => (notice = message)}
             />
           {/key}
         {/if}
+        {#if table}
+          {#key tableId}
+            <TableView rows={table.rows} />
+          {/key}
+        {/if}
         <CodeView
-          behind={formatted}
+          behind={formatted || tableShown}
           bind:this={codeView}
           id={viewTab.id}
           name={viewTab.name}
@@ -391,8 +447,8 @@
     {#if !active}
       <div class="empty">
         <FileCode size={44} strokeWidth={1.4} />
-        <h2>Open a text or code file</h2>
-        <p>Text, Markdown, logs and code in any language. They stay files on your computer; nothing is added to your notes.</p>
+        <h2>Open a file</h2>
+        <p>Text, Markdown, logs and code in any language, and CSV files; Excel spreadsheets and Word documents to look at. They stay files on your computer; nothing is added to your notes.</p>
         <button class="btn primary" onclick={openDialog}>Open File…</button>
         <p class="hint">Or drop files here, or choose <b>Open With → {identity.name}</b> in your file manager.</p>
       </div>
@@ -406,6 +462,10 @@
           <button class="btn" onclick={() => files.close(active.id)}>Close Tab</button>
         </div>
       </div>
+    {:else if active.sheet}
+      <SpreadsheetView book={active.sheet} index={sheetIndex[active.id] ?? 0} onpick={(i) => active && (sheetIndex[active.id] = i)} />
+    {:else if active.doc}
+      {#key active.doc}<WordView html={active.doc.html} />{/key}
     {:else if active.state === "loading" || !active.file}
       <div class="empty"><p class="hint">Opening “{active.name}”…</p></div>
     {/if}
@@ -430,7 +490,21 @@
           </button>
         </div>
       {/if}
-      {#if !formatted}
+      {#if isTable(active)}
+        <div class="view-switch" role="radiogroup" aria-label="Show as" title="Table or text (Ctrl+Shift+M)">
+          <button role="radio" aria-checked={filesPrefs.tableView === "table"} class:on={filesPrefs.tableView === "table"} onclick={() => filesPrefs.tableView !== "table" && toggleTableView()}>
+            Table
+          </button>
+          <button role="radio" aria-checked={filesPrefs.tableView === "text"} class:on={filesPrefs.tableView === "text"} onclick={() => filesPrefs.tableView !== "text" && toggleTableView()}>
+            Text
+          </button>
+        </div>
+      {/if}
+      {#if tableShown && table}
+        {@const rows = Math.max(0, table.rows.length - 1)}
+        <span class="table-size">{rows.toLocaleString()} {rows === 1 ? "row" : "rows"}, {table.columns.toLocaleString()} {table.columns === 1 ? "column" : "columns"}</span>
+        <span>{SEPARATORS[table.separator]}</span>
+      {:else if !formatted}
         {#if cursor}
           <span class="cursor">Ln {cursor.line}, Col {cursor.column}{cursor.selected ? ` (${cursor.selected} selected)` : ""}</span>
         {/if}
@@ -456,6 +530,25 @@
     {#if pickerOpen}
       <LanguagePicker current={active.language ?? "Plain Text"} onpick={pickLanguage} onclose={() => (pickerOpen = false)} />
     {/if}
+  {:else if active?.sheet}
+    <footer class="status">
+      <span class="path" title={active.sheet.path}><bdi dir="ltr">{active.sheet.path}</bdi></span>
+      <span class="badge" title="TuxNotes shows spreadsheets; open it in a spreadsheet app to change it.">
+        <Lock size={11} /> View only
+      </span>
+      {#if currentSheet}
+        <span class="table-size">{currentSheet.totalRows.toLocaleString()} {currentSheet.totalRows === 1 ? "row" : "rows"}, {currentSheet.totalColumns.toLocaleString()} {currentSheet.totalColumns === 1 ? "column" : "columns"}</span>
+      {/if}
+      <span>{active.sheet.sheets.length} {active.sheet.sheets.length === 1 ? "sheet" : "sheets"}</span>
+    </footer>
+  {:else if active?.doc}
+    <footer class="status">
+      <span class="path" title={active.doc.path}><bdi dir="ltr">{active.doc.path}</bdi></span>
+      <span class="badge" title="TuxNotes shows Word documents as a simple page; open it in a word processor to change it or see its exact layout.">
+        <Lock size={11} /> View only
+      </span>
+      <span>{active.doc.words.toLocaleString()} {active.doc.words === 1 ? "word" : "words"}</span>
+    </footer>
   {/if}
 
   {#if dialog}
@@ -599,8 +692,10 @@
   .code-area > :global(.code) {
     flex: 1;
   }
-  /* The formatted page is shown instead of the text (which stays, hidden). */
-  .code-area:has(> :global(.md-scroll)) > :global(.code) {
+  /* The formatted page or the table is shown instead of the text (which stays, hidden). A
+     class, not :has(): the app's web engine didn't hide the text again when the table came
+     back after Text (b26). */
+  .code-area.covered > :global(.code) {
     display: none;
   }
   .view-switch {
@@ -731,7 +826,8 @@
     direction: rtl;
     text-align: left;
   }
-  .cursor {
+  .cursor,
+  .table-size {
     font-variant-numeric: tabular-nums;
   }
   .status-btn {

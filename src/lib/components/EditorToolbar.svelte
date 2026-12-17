@@ -57,6 +57,8 @@
   }
 
   const chain = () => editor!.chain().focus();
+  /** For a style: at the tall cursor beside a table or picture, a new line on that side first. */
+  const lineChain = () => chain().openSideLine();
 
   function openStyles(e: MouseEvent) {
     if (!editor) return;
@@ -66,20 +68,20 @@
       x: r.left,
       y: r.bottom + 4,
       items: [
-        { label: mark(editor.isActive("heading", { level: 1 }), "Title"), action: () => chain().setHeading({ level: 1 }).run() },
-        { label: mark(editor.isActive("heading", { level: 2 }), "Heading"), action: () => chain().setHeading({ level: 2 }).run() },
-        { label: mark(editor.isActive("heading", { level: 3 }), "Subheading"), action: () => chain().setHeading({ level: 3 }).run() },
-        { label: mark(editor.isActive("paragraph"), "Body"), action: () => chain().setParagraph().run() },
-        { label: mark(editor.isActive("codeBlock"), "Code Block"), action: () => chain().toggleCodeBlock().run() },
+        { label: mark(editor.isActive("heading", { level: 1 }), "Title"), action: () => lineChain().setHeading({ level: 1 }).run() },
+        { label: mark(editor.isActive("heading", { level: 2 }), "Heading"), action: () => lineChain().setHeading({ level: 2 }).run() },
+        { label: mark(editor.isActive("heading", { level: 3 }), "Subheading"), action: () => lineChain().setHeading({ level: 3 }).run() },
+        { label: mark(editor.isActive("paragraph"), "Body"), action: () => lineChain().setParagraph().run() },
+        { label: mark(editor.isActive("codeBlock"), "Code Block"), action: () => lineChain().toggleCodeBlock().run() },
         { kind: "separator" },
-        { label: mark(editor.isActive("bulletList"), "Bulleted List"), action: () => chain().toggleBulletList().run() },
-        { label: mark(editor.isActive("orderedList"), "Numbered List"), action: () => chain().toggleOrderedList().run() },
-        { label: mark(editor.isActive("blockquote"), "Block Quote"), action: () => chain().toggleBlockquote().run() },
+        { label: mark(editor.isActive("bulletList"), "Bulleted List"), action: () => lineChain().toggleBulletList().run() },
+        { label: mark(editor.isActive("orderedList"), "Numbered List"), action: () => lineChain().toggleOrderedList().run() },
+        { label: mark(editor.isActive("blockquote"), "Block Quote"), action: () => lineChain().toggleBlockquote().run() },
         { kind: "separator" },
-        { label: mark(editor.isActive("bold"), "Bold"), action: () => chain().toggleBold().run() },
-        { label: mark(editor.isActive("italic"), "Italic"), action: () => chain().toggleItalic().run() },
-        { label: mark(editor.isActive("underline"), "Underline"), action: () => chain().toggleUnderline().run() },
-        { label: mark(editor.isActive("strike"), "Strikethrough"), action: () => chain().toggleStrike().run() },
+        { label: mark(editor.isActive("bold"), "Bold"), action: () => lineChain().toggleBold().run() },
+        { label: mark(editor.isActive("italic"), "Italic"), action: () => lineChain().toggleItalic().run() },
+        { label: mark(editor.isActive("underline"), "Underline"), action: () => lineChain().toggleUnderline().run() },
+        { label: mark(editor.isActive("strike"), "Strikethrough"), action: () => lineChain().toggleStrike().run() },
         { kind: "separator" },
         { label: editor.isActive("link") ? "     Edit Link…   Ctrl+K" : "     Link…   Ctrl+K", action: onlink },
       ],
@@ -94,28 +96,28 @@
   <span class="divider"></span>
   <!-- Hidden when the editor is narrow; the same actions are in the Aa menu. -->
   <span class="group marks">
-  <button class="icon-btn" class:active={active.bold} title="Bold (Ctrl+B)" aria-label="Bold" {disabled} onclick={() => chain().toggleBold().run()}>
+  <button class="icon-btn" class:active={active.bold} title="Bold (Ctrl+B)" aria-label="Bold" {disabled} onclick={() => lineChain().toggleBold().run()}>
     <Bold size={16} />
   </button>
-  <button class="icon-btn" class:active={active.italic} title="Italic (Ctrl+I)" aria-label="Italic" {disabled} onclick={() => chain().toggleItalic().run()}>
+  <button class="icon-btn" class:active={active.italic} title="Italic (Ctrl+I)" aria-label="Italic" {disabled} onclick={() => lineChain().toggleItalic().run()}>
     <Italic size={16} />
   </button>
-  <button class="icon-btn" class:active={active.underline} title="Underline (Ctrl+U)" aria-label="Underline" {disabled} onclick={() => chain().toggleUnderline().run()}>
+  <button class="icon-btn" class:active={active.underline} title="Underline (Ctrl+U)" aria-label="Underline" {disabled} onclick={() => lineChain().toggleUnderline().run()}>
     <Underline size={16} />
   </button>
-  <button class="icon-btn" class:active={active.strike} title="Strikethrough (Ctrl+Shift+S)" aria-label="Strikethrough" {disabled} onclick={() => chain().toggleStrike().run()}>
+  <button class="icon-btn" class:active={active.strike} title="Strikethrough (Ctrl+Shift+S)" aria-label="Strikethrough" {disabled} onclick={() => lineChain().toggleStrike().run()}>
     <Strikethrough size={16} />
   </button>
   <span class="divider"></span>
   </span>
-  <button class="icon-btn" class:active={active.taskList} title="Checklist (Ctrl+Shift+L)" aria-label="Checklist" {disabled} onclick={() => chain().toggleTaskList().run()}>
+  <button class="icon-btn" class:active={active.taskList} title="Checklist (Ctrl+Shift+L)" aria-label="Checklist" {disabled} onclick={() => lineChain().toggleTaskList().run()}>
     <ListChecks size={18} />
   </button>
   <span class="group lists">
-  <button class="icon-btn" class:active={active.bulletList} title="Bulleted list" aria-label="Bulleted list" {disabled} onclick={() => chain().toggleBulletList().run()}>
+  <button class="icon-btn" class:active={active.bulletList} title="Bulleted list" aria-label="Bulleted list" {disabled} onclick={() => lineChain().toggleBulletList().run()}>
     <List size={18} />
   </button>
-  <button class="icon-btn" class:active={active.orderedList} title="Numbered list" aria-label="Numbered list" {disabled} onclick={() => chain().toggleOrderedList().run()}>
+  <button class="icon-btn" class:active={active.orderedList} title="Numbered list" aria-label="Numbered list" {disabled} onclick={() => lineChain().toggleOrderedList().run()}>
     <ListOrdered size={18} />
   </button>
   </span>

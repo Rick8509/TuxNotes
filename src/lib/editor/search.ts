@@ -5,6 +5,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { revealPos } from "./sections";
 
 /** "find": the whole query as typed. "terms": each word, matched at the start of words (like search). */
 export type SearchMode = "find" | "terms";
@@ -147,8 +148,10 @@ export function goToMatch(view: EditorView, index: number): number {
   return i;
 }
 
-/** Scroll so that a document position is comfortably visible (centered). */
+/** Scroll so that a document position is comfortably visible (centered), expanding the
+ *  collapsed section it's in. */
 export function scrollToPos(view: EditorView, pos: number) {
+  revealPos(view, pos);
   const { node } = view.domAtPos(pos);
   const el = (node.nodeType === Node.TEXT_NODE ? node.parentElement : node) as HTMLElement | null;
   el?.scrollIntoView({ block: "center" });

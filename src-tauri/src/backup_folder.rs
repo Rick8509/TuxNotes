@@ -129,9 +129,11 @@ pub fn save(src: &Path, dir: &Path, name: &str) -> Result<u64, String> {
 }
 
 /// Keep the `keep` newest backups in `dir` and remove the older ones (only files named
-/// like TuxNotes backups; nothing else in the folder is touched). Also removes unfinished
-/// copies from interrupted backups. Returns how many backups were removed.
-pub fn prune(dir: &Path, keep: usize) -> Result<usize, String> {
+/// like TuxNotes backups; nothing else in the folder is touched). `just_saved`, the backup
+/// just made, always stays, also when another computer with its clock ahead put
+/// newer-looking ones in the same folder. Also removes unfinished copies from interrupted
+/// backups. Returns how many backups were removed.
+pub fn prune(dir: &Path, keep: usize, just_saved: &str) -> Result<usize, String> {
     let mut backups: Vec<(i64, PathBuf)> = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| describe(&e))?.flatten() {
         let path = entry.path();
@@ -155,6 +157,13 @@ pub fn prune(dir: &Path, keep: usize) -> Result<usize, String> {
     }
     // Newest first; the same time sorts encrypted and plain copies by name.
     backups.sort_by(|a, b| b.cmp(a));
+    if let Some(i) = backups
+        .iter()
+        .position(|(_, p)| p.file_name().is_some_and(|n| n == just_saved))
+    {
+        let saved = backups.remove(i);
+        backups.insert(0, saved);
+    }
     let mut removed = 0;
     for (_, old) in backups.into_iter().skip(keep) {
         fs::remove_file(&old).map_err(|e| describe(&e))?;
@@ -361,7 +370,10 @@ mod tests {
             &dir.join(".tuxnotes-backup-20261105-090000.zip.partial"),
             b"x",
         );
-        assert_eq!(prune(dir, 2).unwrap(), 2);
+        assert_eq!(
+            prune(dir, 2, "tuxnotes-backup-20261104-090000.zip.enc").unwrap(),
+            2
+        );
         let mut left: Vec<String> = fs::read_dir(dir)
             .unwrap()
             .flatten()
@@ -386,11 +398,35 @@ mod tests {
             .unwrap();
         old.set_modified(SystemTime::now() - Duration::from_secs(2 * 24 * 3600))
             .unwrap();
-        prune(dir, 2).unwrap();
+        prune(dir, 2, "tuxnotes-backup-20261104-090000.zip.enc").unwrap();
         assert!(
             !dir.join(".tuxnotes-backup-20261105-090000.zip.partial")
                 .exists()
         );
+    }
+
+    #[test]
+    fn keeping_only_the_latest_never_removes_the_backup_just_made() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        // Another computer's clock is ahead: its backup looks newer than the one just made.
+        for name in [
+            "tuxnotes-backup-20261101-090000.zip",
+            "tuxnotes-backup-20261210-090000.zip",
+            "tuxnotes-backup-20261207-090000.zip",
+        ] {
+            write(&dir.join(name), b"x");
+        }
+        assert_eq!(
+            prune(dir, 1, "tuxnotes-backup-20261207-090000.zip").unwrap(),
+            2
+        );
+        let left: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(left, ["tuxnotes-backup-20261207-090000.zip"]);
     }
 
     #[test]

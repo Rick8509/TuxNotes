@@ -10,6 +10,7 @@
   import { filterCommands, matchScore } from "../editor/slashCommands";
   import { folderPath, visibleRows } from "../folders";
   import { formatListDate } from "../format";
+  import { isTab } from "../keys";
   import { app } from "../stores/app.svelte";
   import { ui } from "../stores/ui.svelte";
   import type { Folder, NoteSummary } from "../types";
@@ -202,10 +203,10 @@
 
   function onkeydown(e: KeyboardEvent) {
     const n = items.length;
-    if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
+    if (e.key === "ArrowDown" || (isTab(e) && !e.shiftKey)) {
       e.preventDefault();
       if (n) index = (index + 1) % n;
-    } else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) {
+    } else if (e.key === "ArrowUp" || (isTab(e) && e.shiftKey)) {
       e.preventDefault();
       if (n) index = (index - 1 + n) % n;
     } else if (e.key === "Enter") {

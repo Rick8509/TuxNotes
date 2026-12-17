@@ -75,6 +75,20 @@ const original = await imageId();
 let p = await pixels();
 check("the pasted image is in the note", !!original && p.w === 400 && p.tl === "red" && p.br === "yellow", JSON.stringify(p));
 
+// A selected picture leaves no selection colour in the note area beside it. Chrome doesn't paint
+// it there, but the app's WebKitGTK showed a blue band around the next item (b24).
+// Chrome reports no colour when none is set, so the test sets one to stand for the usual blue.
+await page.addStyleTag({ content: ".prose::selection { background: rgb(1, 2, 3); }" });
+const selectionColour = () => page.evaluate(() => getComputedStyle(document.querySelector(".prose"), "::selection").backgroundColor);
+{
+  const box = await (await frame()).boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await sleep(200);
+}
+check("clicking the picture selects it", await page.evaluate(() => !!document.querySelector(".prose .ProseMirror-selectednode")));
+check("…and the note area shows no selection colour around it (b24)", (await selectionColour()) === "rgba(0, 0, 0, 0)", await selectionColour());
+await page.click(".prose p"); await sleep(150);
+check("…but after clicking into text, the usual selection colour is back", (await selectionColour()) === "rgb(1, 2, 3)", await selectionColour());
+
 // M1: resize with the corner handle
 const box = await (await frame()).boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await sleep(150);

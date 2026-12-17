@@ -3,6 +3,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { Link } from "@tiptap/extension-link";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { FileNode, ImageNode } from "./attachmentNodes";
@@ -24,17 +25,65 @@ const NoteDocument = Node.create({
 });
 
 /**
- * Images in Markdown files (the Files window's formatted view): kept exactly as written,
- * shown as a small chip (the Files window only reads files that were opened, so it doesn't
- * load the picture).
+ * Links. Text typed right after a link isn't part of it, as in Google Docs, Word and Apple's
+ * apps (b29): the editor's own link grows with what's typed after it while "web addresses
+ * become links" is on. Web addresses still become links when the space after them is typed.
  */
-export const MarkdownImage = Node.create({
+const NoteLink = Link.extend({ inclusive: () => false });
+
+/** Where a Markdown file's picture loads from (`src` as written in the file), or null. */
+export type PictureUrl = (src: string) => Promise<string | null>;
+
+/**
+ * Images in Markdown files (the Files window's formatted view): kept exactly as written.
+ * With `pictureUrl` (the Files window's page), the picture itself is shown; a picture that
+ * can't be (from the web, missing, not a picture) is a small chip with its name, as
+ * everywhere else.
+ */
+export const MarkdownImage = Node.create<{ pictureUrl: PictureUrl | null }>({
   name: "image",
   group: "inline",
   inline: true,
   atom: true,
   selectable: true,
   draggable: true,
+  addOptions() {
+    return { pictureUrl: null };
+  },
+  addNodeView() {
+    const pictureUrl = this.options.pictureUrl;
+    if (!pictureUrl) return null;
+    return ({ node }) => {
+      const { src, alt } = node.attrs as { src: string; alt: string };
+      const dom = document.createElement("span");
+      // The chip until the picture has loaded (and if it can't).
+      dom.className = "md-image";
+      dom.title = src;
+      dom.textContent = `🖼 ${alt || src.split("/").pop() || "image"}`;
+      let gone = false;
+      void pictureUrl(src).then((url) => {
+        if (!url || gone) return;
+        const img = document.createElement("img");
+        img.alt = alt;
+        img.draggable = false;
+        img.onload = () => {
+          if (gone) return;
+          dom.className = "md-picture";
+          dom.removeAttribute("title");
+          dom.replaceChildren(img);
+        };
+        img.src = url;
+      });
+      return {
+        dom,
+        // Another picture: draw it anew.
+        update: (n) => n.type === node.type && n.attrs.src === src && n.attrs.alt === alt,
+        destroy: () => {
+          gone = true;
+        },
+      };
+    };
+  },
   addAttributes() {
     return { src: { default: "" }, alt: { default: "" }, title: { default: null } };
   },
@@ -59,10 +108,10 @@ export const MarkdownImage = Node.create({
 
 /**
  * The content of notes. With `markdownFile`, the variant for Markdown files in the Files
- * window: six heading levels, images as MarkdownImage, no attachments, and no empty line
- * kept at the end (it would change the file).
+ * window: six heading levels, images as MarkdownImage (showing the pictures with
+ * `pictureUrl`), no attachments, and no empty line kept at the end (it would change the file).
  */
-export function contentExtensions(options: { markdownFile?: boolean } = {}) {
+export function contentExtensions(options: { markdownFile?: boolean; pictureUrl?: PictureUrl } = {}) {
   const md = !!options.markdownFile;
   return [
     NoteDocument,
@@ -70,22 +119,23 @@ export function contentExtensions(options: { markdownFile?: boolean } = {}) {
       document: false,
       heading: { levels: md ? [1, 2, 3, 4, 5, 6] : [1, 2, 3] },
       ...(md ? { trailingNode: false } : {}),
-      link: {
-        openOnClick: false,
-        autolink: true,
-        defaultProtocol: "https",
-        // No red underlines in web addresses or code.
-        HTMLAttributes: { target: "_blank", rel: "noopener noreferrer nofollow", spellcheck: "false" },
-      },
+      link: false,
       code: { HTMLAttributes: { spellcheck: "false" } },
       // Replaced by CodeBlock (syntax colours, language picker, Copy).
       codeBlock: false,
+    }),
+    NoteLink.configure({
+      openOnClick: false,
+      autolink: true,
+      defaultProtocol: "https",
+      // No red underlines in web addresses or code.
+      HTMLAttributes: { target: "_blank", rel: "noopener noreferrer nofollow", spellcheck: "false" },
     }),
     CodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
     // Tab / Shift+Tab move between cells; Tab in the last cell adds a row.
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60 } }),
-    ...(md ? [MarkdownImage] : [ImageNode, FileNode]),
+    ...(md ? [MarkdownImage.configure({ pictureUrl: options.pictureUrl ?? null })] : [ImageNode, FileNode]),
   ];
 }

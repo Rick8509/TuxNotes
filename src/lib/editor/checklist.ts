@@ -26,6 +26,18 @@ export function checkedLastOrder(checkedStates: boolean[]): number[] {
   return [...idx.filter((i) => !checkedStates[i]), ...idx.filter((i) => checkedStates[i])];
 }
 
+/**
+ * The list's order (as indices into the old one) after the item at `index` was ticked or
+ * unticked: that item moves (`targetIndex`), and the rest is tidied too, unticked items
+ * first and ticked ones after, each keeping their order. Items ticked while "Move checked
+ * items to the bottom" was off join the others then, instead of staying in between (b15).
+ */
+export function tidiedOrder(checkedStates: boolean[], index: number): number[] {
+  const order = checkedStates.map((_, i) => i).filter((i) => i !== index);
+  order.splice(targetIndex(checkedStates, index), 0, index);
+  return [...order.filter((i) => !checkedStates[i]), ...order.filter((i) => checkedStates[i])];
+}
+
 export const ChecklistSort = Extension.create<{ enabled: () => boolean }>({
   name: "checklistSort",
 
@@ -38,8 +50,8 @@ export const ChecklistSort = Extension.create<{ enabled: () => boolean }>({
     return [
       new Plugin({
         key,
-        // When exactly one checkbox changed, move that item. Runs as part of the same
-        // change, so a single Undo reverts both the tick and the move.
+        // When exactly one checkbox changed, move that item and tidy the rest of its list.
+        // Runs as part of the same change, so a single Undo reverts both the tick and the move.
         appendTransaction(transactions, _oldState, newState) {
           if (!enabled() || !transactions.some((t) => t.docChanged)) return null;
           if (transactions.some((t) => t.getMeta(key))) return null;
@@ -51,17 +63,12 @@ export const ChecklistSort = Extension.create<{ enabled: () => boolean }>({
           const $item = newState.doc.resolve(flips[0]);
           const list = $item.parent;
           if (list.type.name !== "taskList") return null;
-          const index = $item.index();
           const states: boolean[] = [];
           list.forEach((child) => states.push(!!child.attrs.checked));
-          const target = targetIndex(states, index);
-          if (target === index) return null;
+          const order = tidiedOrder(states, $item.index());
+          if (order.every((old, i) => old === i)) return null;
 
-          const children: PMNode[] = [];
-          list.forEach((child, _offset, i) => {
-            if (i !== index) children.push(child);
-          });
-          children.splice(target, 0, list.child(index));
+          const children = order.map((old) => list.child(old));
           const start = $item.start();
           return newState.tr.replaceWith(start, start + list.content.size, Fragment.fromArray(children)).setMeta(key, true);
         },

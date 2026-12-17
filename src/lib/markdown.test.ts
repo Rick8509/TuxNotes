@@ -22,20 +22,45 @@ describe("noteToMarkdown", () => {
       ],
     } as DocJSON;
     const out = noteToMarkdown(doc);
-    expect(out).toContain("Trip\n\nbring **passport**");
+    expect(out).toContain("# Trip\n\nbring **passport**");
     expect(out).toContain("- [x] tickets");
     expect(out).toMatch(/\| Day\s*\| City\s*\|/);
     expect(out).toContain("![map \\[old\\].png](attachment:img-1)");
     expect(out).toContain("[📎 plan.pdf](attachment:file-1)");
     expect(out).not.toMatch(/\n{3,}/);
   });
+
+  // b18: the title looked like a heading in the note but was an ordinary line in the file.
+  it("writes the first line as a heading when it looks like one in the note", () => {
+    const note = (firstLine: string | null, ...content: unknown[]) =>
+      ({ type: "doc", ...(firstLine ? { attrs: { firstLine } } : {}), content }) as DocJSON;
+    expect(noteToMarkdown(note(null, p(t("Trip")), p(t("bring"))))).toBe("# Trip\n\nbring\n");
+    expect(noteToMarkdown(note("title", p(t("Trip"), t(" plan", [{ type: "italic" }]))))).toBe("# Trip *plan*\n");
+    expect(noteToMarkdown(note("heading", p(t("Trip")), p(t("bring"))))).toBe("## Trip\n\nbring\n");
+    expect(noteToMarkdown(note("body", p(t("Trip")), p(t("bring"))))).toBe("Trip\n\nbring\n");
+  });
+
+  it("leaves a first line alone that is a heading already, empty, or over two lines", () => {
+    const h3 = { type: "heading", attrs: { level: 3 }, content: [t("Trip")] };
+    expect(noteToMarkdown({ type: "doc", content: [h3, p(t("bring"))] } as DocJSON)).toBe("### Trip\n\nbring\n");
+    expect(noteToMarkdown({ type: "doc", content: [{ type: "paragraph" }, p(t("bring"))] } as DocJSON)).toBe("bring\n");
+    const twoLines = noteToMarkdown({ type: "doc", content: [p(t("Trip"), { type: "hardBreak" }, t("June"))] } as DocJSON);
+    expect(twoLines).not.toContain("#");
+  });
 });
 
 describe("markdownToDoc", () => {
   it("imports headings, marks, checklists and tables", () => {
-    const { doc, images } = markdownToDoc("# Plan\n\nSome **bold** text\n\n- [x] done\n- [ ] todo\n\n| A | B |\n|---|---|\n| 1 | 2 |\n");
-    expect((doc.content as { type: string }[]).map((n) => n.type)).toEqual(["heading", "paragraph", "taskList", "table"]);
+    const { doc, images } = markdownToDoc("# Plan\n\n## Shop\n\nSome **bold** text\n\n- [x] done\n- [ ] todo\n\n| A | B |\n|---|---|\n| 1 | 2 |\n");
+    expect((doc.content as { type: string }[]).map((n) => n.type)).toEqual(["paragraph", "heading", "paragraph", "taskList", "table"]);
     expect(images).toEqual([]);
+  });
+
+  it("a heading at the top becomes the note's first line, looking the same", () => {
+    expect(markdownToDoc("# Plan\n\nbring\n").doc).toEqual({ type: "doc", content: [p(t("Plan")), p(t("bring"))] });
+    expect(markdownToDoc("## Plan\n\nbring\n").doc).toEqual({ type: "doc", attrs: { firstLine: "heading" }, content: [p(t("Plan")), p(t("bring"))] });
+    expect((markdownToDoc("### Plan\n").doc.content as { type: string }[])[0].type).toBe("heading");
+    expect((markdownToDoc("Plan\n\n# Later\n").doc.content as { type: string }[]).map((n) => n.type)).toEqual(["paragraph", "heading"]);
   });
 
   it("lifts images out of paragraphs and sorts them by source", () => {
@@ -104,8 +129,12 @@ describe("markdownToDoc", () => {
   });
 
   it("round-trips its own export", () => {
-    const original = "# Groceries\n\n- [ ] milk\n- [x] eggs\n\nVisit [shop](https://shop.example)\n";
-    const { doc } = markdownToDoc(original);
-    expect(noteToMarkdown(doc)).toBe(original);
+    for (const original of [
+      "# Groceries\n\n- [ ] milk\n- [x] eggs\n\nVisit [shop](https://shop.example)\n",
+      "## Groceries\n\n### Fruit\n\napples\n",
+    ]) {
+      const { doc } = markdownToDoc(original);
+      expect(noteToMarkdown(doc)).toBe(original);
+    }
   });
 });

@@ -8,7 +8,7 @@
   import CommandPalette from "./lib/components/CommandPalette.svelte";
   import ConfirmDialog from "./lib/components/ConfirmDialog.svelte";
   import LockDialog from "./lib/components/LockDialog.svelte";
-  import { prefs } from "./lib/stores/prefs.svelte";
+  import { idleLockMinutes, prefs } from "./lib/stores/prefs.svelte";
   import { identity } from "./lib/stores/identity.svelte";
   import { spelling } from "./lib/stores/spelling.svelte";
   import { updates } from "./lib/stores/updates.svelte";
@@ -17,6 +17,8 @@
   import NoteInfoDialog from "./lib/components/NoteInfoDialog.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
+  import { showLinkCursorWithCtrl } from "./lib/links";
+  import { loadPlace, savePlace } from "./lib/lastNote";
 
   /** How long closing waits for a backup before quitting anyway. */
   const CLOSE_BACKUP_LIMIT_MS = 90_000;
@@ -33,12 +35,18 @@
     void spelling.apply();
   });
 
+  // Settings → General → "Open the last note when TuxNotes starts": remember the folder and
+  // note you're in (once the start-up has opened the remembered ones), or forget them.
+  $effect(() => {
+    if (app.started) savePlace(prefs.reopenLastNote ? app.place : null);
+  });
+
   onMount(() => {
     identity.load();
     // "A new version is out" (Settings → General → Updates).
     updates.start();
-    void app.init();
-    const cleanups: (() => void)[] = [];
+    void app.init(prefs.reopenLastNote ? loadPlace() : null);
+    const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
 
     if (isTauri) {
       const win = getCurrentWindow();
@@ -83,13 +91,14 @@
       window.removeEventListener("focus", checkOutside);
     });
 
-    // Lock locked notes again after a while without using TuxNotes (Settings → General).
+    // Lock locked notes again after a while without using TuxNotes (Settings → General →
+    // Lock notes again; leaving the note is handled in the app store).
     let lastActivity = Date.now();
     const onActivity = () => (lastActivity = Date.now());
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
     for (const ev of activityEvents) window.addEventListener(ev, onActivity, { passive: true, capture: true });
     const lockTimer = setInterval(() => {
-      const minutes = prefs.autoLockMinutes;
+      const minutes = idleLockMinutes(prefs.autoLockMinutes);
       if (app.lock.unlocked && minutes > 0 && Date.now() - lastActivity >= minutes * 60_000) void app.lockNow();
     }, 15_000);
     cleanups.push(() => {
@@ -313,8 +322,8 @@
     max-width: min(520px, 90vw);
     padding: 10px 14px;
     border-radius: var(--radius-md);
-    background: var(--text);
-    color: var(--bg-editor);
+    background: var(--toast-bg);
+    color: var(--toast-text);
     box-shadow: var(--shadow-pop);
   }
   .toast:not(.info)::before {

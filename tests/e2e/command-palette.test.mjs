@@ -62,6 +62,20 @@ check("Escape closes it and the cursor is back in the note", !(await isOpen()) &
 await open(); await open();
 check("Ctrl+Shift+P again closes it", !(await isOpen()));
 
+// Moving through the list with Tab and Shift+Tab
+await open();
+const listed = await titles();
+for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+await sleep(100);
+check("Tab moves down the list", (await active()) === listed[3], `${await active()} / ${JSON.stringify(listed.slice(0, 4))}`);
+await page.keyboard.down("Shift"); await page.keyboard.press("Tab"); await page.keyboard.up("Shift"); await sleep(100);
+check("Shift+Tab moves up", (await active()) === listed[2], await active());
+// The app's web engine (WebKitGTK) reports Tab with Shift held as key "Unidentified" (b25).
+const handled = await page.evaluate(() => !document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Unidentified", code: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
+await sleep(100);
+check("…also as the app's web engine reports it, keeping the cursor in the search box (b25)", handled && (await active()) === listed[1] && (await page.evaluate(() => document.activeElement?.matches(".palette input"))), await active());
+await page.keyboard.press("Escape"); await sleep(250);
+
 // Actions
 await open();
 await search("export pdf");

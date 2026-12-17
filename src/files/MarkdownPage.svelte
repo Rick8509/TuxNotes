@@ -3,18 +3,32 @@
   // file's text block by block (markdownBlocks.ts): untouched parts stay exactly as written.
   import { onMount } from "svelte";
   import { Editor } from "@tiptap/core";
+  import { api, errorText, isTauri } from "../lib/api";
   import { contentExtensions } from "../lib/editor/content";
+  import { SpellRecheck, recheckSpelling } from "../lib/editor/spellRecheck";
+  import { isOpenableUrl, linkClick } from "../lib/links";
   import { prefs } from "../lib/stores/prefs.svelte";
   import { parseMarkdownPage, serializeMarkdownPage, type MarkdownPage } from "./markdownBlocks";
 
   interface Props {
+    /** The file's id (pictures in it are loaded by the file's id). */
+    fileId: string;
     /** The file's Markdown when the page opened. */
     text: string;
     readOnly: boolean;
     /** The page was edited: the file's new Markdown. */
     onchange: (markdown: string) => void;
+    /** A link couldn't be opened. */
+    onerror?: (message: string) => void;
   }
-  let { text, readOnly, onchange }: Props = $props();
+  let { fileId, text, readOnly, onchange, onerror }: Props = $props();
+
+  /** Ctrl+click (or middle-click) a link: open it in the web browser. */
+  function openInBrowser(href: string) {
+    if (!isOpenableUrl(href)) return;
+    if (isTauri) api.openLink(href).catch((e) => onerror?.(`Couldn't open the link: ${errorText(e)}`));
+    else window.open(href, "_blank", "noopener");
+  }
 
   let element: HTMLDivElement;
   let editor: Editor | null = null;
@@ -38,7 +52,11 @@
     page = parseMarkdownPage(text);
     editor = new Editor({
       element,
-      extensions: contentExtensions({ markdownFile: true }),
+      extensions: [
+        ...contentExtensions({ markdownFile: true, pictureUrl: (src) => api.markdownPictureUrl(fileId, src) }),
+        // Underlines for mistakes already in the file (b14).
+        SpellRecheck.configure({ enabled: () => prefs.spellCheck }),
+      ],
       content: page.doc,
       editable: !readOnly,
       editorProps: {
@@ -47,6 +65,10 @@
           spellcheck: String(prefs.spellCheck),
           "aria-label": "Formatted Markdown",
         },
+        handleDOMEvents: {
+          click: (_view, event) => linkClick(event, openInBrowser),
+          auxclick: (_view, event) => linkClick(event, openInBrowser),
+        },
       },
       onUpdate: () => {
         clearTimeout(timer);
@@ -54,11 +76,22 @@
       },
     });
     if (!readOnly) editor.commands.focus("start");
+    recheckSpelling(editor.view);
     return () => {
       flush();
       editor?.destroy();
       editor = null;
     };
+  });
+
+  // Settings → Spelling, changed while the page is open: follow it, and check the page's text
+  // when it's turned on (b14).
+  $effect(() => {
+    const on = prefs.spellCheck;
+    void JSON.stringify(prefs.spellLanguages);
+    if (!editor) return;
+    editor.view.dom.setAttribute("spellcheck", String(on));
+    if (on) recheckSpelling(editor.view);
   });
 </script>
 

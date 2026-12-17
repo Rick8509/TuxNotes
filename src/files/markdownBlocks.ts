@@ -43,6 +43,32 @@ function normalize(node: JSONContent): JSONContent | null {
   }
 }
 
+/** Pictures (and text) right inside the page, a quote, a list item or a table cell go in a
+ *  line, as the editor needs them. The Markdown reader leaves a picture that's alone on its
+ *  line outside one; the editor showed it anyway, but clicking it failed (b18). */
+function wrapLoose(node: JSONContent): JSONContent {
+  if (!node.content) return node;
+  const content = node.content.map(wrapLoose);
+  const schema = getSchemaCached();
+  const type = schema.nodes[node.type ?? ""];
+  if (!type || type.isTextblock || type.isInline) return { ...node, content };
+  const out: JSONContent[] = [];
+  let run: JSONContent[] = [];
+  const flush = () => {
+    if (run.length) out.push({ type: "paragraph", content: run });
+    run = [];
+  };
+  for (const child of content) {
+    if (child.type === "text" || schema.nodes[child.type ?? ""]?.isInline) run.push(child);
+    else {
+      flush();
+      out.push(child);
+    }
+  }
+  flush();
+  return { ...node, content: out };
+}
+
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n(---|\.\.\.)[ \t]*(\r?\n|$)/;
 
 export function parseMarkdownPage(text: string): MarkdownPage {
@@ -53,7 +79,7 @@ export function parseMarkdownPage(text: string): MarkdownPage {
     if (!token.raw) continue;
     let nodes: JSONContent[] = [];
     if (token.type !== "space" && token.type !== "def") {
-      const parsed = md().parse(token.raw) as JSONContent;
+      const parsed = wrapLoose(md().parse(token.raw) as JSONContent);
       nodes = (parsed.content ?? [])
         // A block's trailing blank line comes back as an empty paragraph: not content.
         .filter((n) => !(n.type === "paragraph" && !n.content?.length))

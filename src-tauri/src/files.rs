@@ -4,16 +4,24 @@
 //! Paths only come from places the user chose: the command line / "Open With"
 //! (`tuxnotes file.txt`), the Open dialog, and files dropped on the Files window. Each
 //! gets an id, and the page refers to files only by id, so it can't read (or later save)
-//! anything the user didn't open.
+//! anything the user didn't open. The one exception: pictures an opened Markdown file
+//! shows (`markdown_picture`), and only files that really are pictures.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::http::{Response, StatusCode, header};
+use tauri::{
+    AppHandle, Emitter, Manager, UriSchemeContext, WebviewUrl, WebviewWindowBuilder, Window,
+    WindowEvent,
+};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
+use tuxnotes_core::attachments::{MAX_ATTACHMENT_BYTES, sniff_image};
+
+use crate::attachments::percent_decode;
 
 /// Label of the Files window.
 pub const FILES_WINDOW: &str = "files";
@@ -44,7 +52,7 @@ struct Registry {
 #[derive(Default)]
 pub struct OpenFiles(Mutex<Registry>);
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
@@ -231,13 +239,95 @@ fn read_text(id: &str, path: &Path) -> CmdResult<TextFile> {
     })
 }
 
+/// A Word document's bytes (.docx only), for the Files window to show as a page (b26, view
+/// only: the page converts it).
+fn read_word(path: &Path) -> CmdResult<Vec<u8>> {
+    let name = file_name(path);
+    if !name.to_lowercase().ends_with(".docx") {
+        return Err(format!("“{name}” isn't a Word document."));
+    }
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("Couldn't open “{name}”: {}", io_reason(&e)))?;
+    if !meta.is_file() {
+        return Err(format!("“{name}” isn't a file."));
+    }
+    if meta.len() > MAX_FILE_BYTES {
+        return Err(format!(
+            "“{name}” is too large to open ({:.0} MB). TuxNotes opens Word documents up to {} MB.",
+            meta.len() as f64 / 1024.0 / 1024.0,
+            MAX_FILE_BYTES / 1024 / 1024
+        ));
+    }
+    std::fs::read(path).map_err(|e| format!("Couldn't open “{name}”: {}", io_reason(&e)))
+}
+
 /// A short, plain reason for a file error.
-fn io_reason(e: &std::io::Error) -> String {
+pub(crate) fn io_reason(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::NotFound => "it no longer exists".into(),
         std::io::ErrorKind::PermissionDenied => "you don't have permission to read it".into(),
         _ => e.to_string(),
     }
+}
+
+// ----------------------------------------------------------------- pictures
+
+/// The picture a Markdown file shows with `![…](src)`, `src` as written in the file: a path
+/// from the file's folder, with spaces and the like percent-encoded (`my%20pictures/a.png`).
+/// Folders above it are fine (`../images/a.png`, as READMEs in a docs folder use); absolute
+/// paths and web addresses aren't. Only a file whose contents are a picture (PNG, JPEG, GIF,
+/// WebP, AVIF, BMP) is returned, with its type, so a Markdown file can't make TuxNotes show
+/// any other kind of file.
+pub fn markdown_picture(markdown_file: &Path, src: &str) -> Option<(Vec<u8>, &'static str)> {
+    let src = percent_decode(src.trim());
+    if src.is_empty() || src.contains('\0') || src.contains("://") || Path::new(&src).has_root() {
+        return None;
+    }
+    let path = markdown_file.parent()?.join(&src);
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_ATTACHMENT_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    let mime = sniff_image(&bytes)?;
+    Some((bytes, mime))
+}
+
+/// `mdpicture://localhost/<file id>%2F<src>`: a picture that a Markdown file open in the
+/// Files window shows (see `markdown_picture`; the page asks for it with the file's id).
+pub fn handle_picture_protocol<R: tauri::Runtime>(
+    ctx: UriSchemeContext<'_, R>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    let path = percent_decode(request.uri().path().trim_start_matches('/'));
+    tauri::async_runtime::spawn_blocking(move || responder.respond(serve_picture(&app, &path)));
+}
+
+fn serve_picture<R: tauri::Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
+    let found = path.split_once('/').and_then(|(id, src)| {
+        let file = app.state::<OpenFiles>().path(id)?;
+        markdown_picture(&file, src)
+    });
+    let Some((bytes, mime)) = found else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .expect("static response");
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header("X-Content-Type-Options", "nosniff")
+        .header(
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; sandbox",
+        )
+        // The picture may be changed by other programs: ask again each time.
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(bytes)
+        .expect("picture response")
 }
 
 // ------------------------------------------------------------------ writing
@@ -275,7 +365,7 @@ pub fn encode(text: &str, encoding: &str, line_ending: &str) -> Result<Vec<u8>, 
     })
 }
 
-fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+pub(crate) fn modified_ms(meta: &std::fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
@@ -390,11 +480,9 @@ fn write_reason(e: &std::io::Error) -> String {
 // ----------------------------------------------------------------- windows
 
 /// Show the Files window (creating it if needed) and have it open what's queued.
-pub fn show_files_window(app: &AppHandle) {
+pub fn show_files_window(app: &AppHandle, token: Option<&str>) {
     if let Some(window) = app.get_webview_window(FILES_WINDOW) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::instance::bring_to_front(&window, token);
         let _ = app.emit("files-pending", ());
         return;
     }
@@ -412,8 +500,9 @@ pub fn show_files_window(app: &AppHandle) {
     }
 }
 
-/// Open these files in the Files window.
-pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
+/// Open these files in the Files window. `token`: the desktop's permission to bring it to
+/// the front, from a second start of TuxNotes (instance.rs).
+pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>, token: Option<&str>) {
     if paths.is_empty() {
         return;
     }
@@ -421,15 +510,13 @@ pub fn open_paths(app: &AppHandle, paths: Vec<PathBuf>) {
     for path in paths {
         files.queue(path);
     }
-    show_files_window(app);
+    show_files_window(app, token);
 }
 
 /// Show the notes window (it may be hidden, or closed while files stayed open).
-pub fn show_notes_window(app: &AppHandle) {
+pub fn show_notes_window(app: &AppHandle, token: Option<&str>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::instance::bring_to_front(&window, token);
         return;
     }
     let Some(config) = app
@@ -462,7 +549,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
             let files: Vec<PathBuf> = paths.iter().filter(|p| p.is_file()).cloned().collect();
-            open_paths(app, files);
+            open_paths(app, files, None);
         }
         WindowEvent::Destroyed => {
             if let Some(main) = app.get_webview_window("main")
@@ -495,6 +582,19 @@ pub async fn read_text_file(app: AppHandle, id: String) -> CmdResult<TextFile> {
         .map_err(|e| e.to_string())?
 }
 
+/// An open Word document's bytes (see `read_word`).
+#[tauri::command]
+pub async fn read_word_file(app: AppHandle, id: String) -> CmdResult<tauri::ipc::Response> {
+    let path = app
+        .state::<OpenFiles>()
+        .path(&id)
+        .ok_or_else(|| "That file isn't open.".to_string())?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || read_word(&path))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Ctrl+O (or ⋯ → Open File…): pick files and open them in the Files window.
 #[tauri::command]
 pub async fn open_file_dialog(app: AppHandle) -> CmdResult<usize> {
@@ -514,7 +614,7 @@ pub async fn open_file_dialog(app: AppHandle) -> CmdResult<usize> {
         .filter(|p| p.is_file())
         .collect();
     let count = paths.len();
-    open_paths(&app, paths);
+    open_paths(&app, paths, None);
     Ok(count)
 }
 
@@ -608,6 +708,61 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn markdown_files_show_the_pictures_next_to_them_and_nothing_else() {
+        let dir = temp_dir("pictures");
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::create_dir_all(dir.join("Trip files")).unwrap();
+        fs::create_dir_all(dir.join("images")).unwrap();
+        fs::write(dir.join("Trip files/sunset.png"), png).unwrap();
+        fs::write(dir.join("images/logo.png"), png).unwrap();
+        fs::write(dir.join("secret.txt"), b"not a picture").unwrap();
+        fs::write(dir.join("fake.png"), b"not a picture either").unwrap();
+        let trip = dir.join("Trip.md");
+        let readme = dir.join("docs/README.md");
+        let shown = |md: &Path, src: &str| markdown_picture(md, src).map(|(_, mime)| mime);
+
+        // As TuxNotes exports a note (b18): spaces written as %20.
+        assert_eq!(shown(&trip, "Trip%20files/sunset.png"), Some("image/png"));
+        assert_eq!(shown(&trip, "Trip files/sunset.png"), Some("image/png"));
+        assert_eq!(shown(&trip, "./images/logo.png"), Some("image/png"));
+        assert_eq!(shown(&readme, "../images/logo.png"), Some("image/png"));
+        assert_eq!(markdown_picture(&trip, "images/logo.png").unwrap().0, png);
+
+        // Only pictures, by their contents.
+        assert_eq!(shown(&trip, "secret.txt"), None);
+        assert_eq!(shown(&trip, "fake.png"), None);
+        // No absolute paths or web addresses; nothing that isn't there.
+        let absolute = dir.join("images/logo.png").display().to_string();
+        assert_eq!(shown(&trip, &absolute), None);
+        assert_eq!(shown(&trip, "file:///etc/hosts"), None);
+        assert_eq!(shown(&trip, "https://example.com/logo.png"), None);
+        assert_eq!(shown(&trip, "images"), None);
+        assert_eq!(shown(&trip, "images/missing.png"), None);
+        assert_eq!(shown(&trip, ""), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn word_documents_are_read_as_they_are_and_only_docx() {
+        let dir = temp_dir("word");
+        let doc = dir.join("Letter.DOCX");
+        std::fs::write(&doc, b"PK\x03\x04 bytes").unwrap();
+        assert_eq!(read_word(&doc).unwrap(), b"PK\x03\x04 bytes");
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, b"hello").unwrap();
+        assert_eq!(
+            read_word(&text).unwrap_err(),
+            "“notes.txt” isn't a Word document."
+        );
+        assert_eq!(
+            read_word(&dir.join("gone.docx")).unwrap_err(),
+            "Couldn't open “gone.docx”: it no longer exists"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

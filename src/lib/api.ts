@@ -3,11 +3,12 @@
 // When the UI runs in a normal browser (`npm run dev` without Tauri), calls go to
 // an in-memory mock so the interface can be developed without building Rust.
 
-import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   FileEntry,
   FileStatus,
+  Spreadsheet,
   TextFile,
   UpdateInfo,
   SpellingInfo,
@@ -113,6 +114,22 @@ export const api = {
   // Files window (text and code files, see src-tauri/src/files.rs)
   takePendingFiles: () => call<FileEntry[]>("take_pending_files"),
   readTextFile: (id: string) => call<TextFile>("read_text_file", { id }),
+  /** An Excel or OpenDocument spreadsheet's values (view only). */
+  readSpreadsheet: (id: string) => call<Spreadsheet>("read_spreadsheet", { id }),
+  /** Open a web or mail link in the default app, which comes to the front (links.rs, b9). */
+  openLink: (url: string) => call<void>("open_link", { url }),
+  /** A Word document's bytes (.docx), for src/files/word.ts to show. */
+  readWordFile: (id: string) => call<ArrayBuffer>("read_word_file", { id }),
+  /** Where the page loads a picture that Markdown file `fileId` shows (`src` as written in
+   *  the file), or null when it isn't a path from the file's folder (a web address, an
+   *  absolute path…): those aren't shown. Whatever isn't a picture fails to load. */
+  markdownPictureUrl: async (fileId: string, src: string): Promise<string | null> => {
+    const path = src.trim();
+    if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path) || /^[\\/]/.test(path)) return null;
+    if (!isTauri) return (await import("./mock")).mockMarkdownPictureUrl(fileId, path);
+    // The id and the path in one segment: mdpicture://localhost/<id>%2F<path>
+    return convertFileSrc(`${fileId}/${path}`, "mdpicture");
+  },
   /** Pick files and open them in the Files window. Returns how many were chosen. */
   openFileDialog: () => call<number>("open_file_dialog"),
   fileStatus: (id: string) => call<FileStatus>("file_status", { id }),
@@ -157,6 +174,18 @@ export const api = {
   /** Attach what the system clipboard holds: copied files, or else an image. */
   pasteFromClipboard: (noteId: string): Promise<AttachResult> =>
     isTauri ? call<AttachResult>("paste_from_clipboard", { noteId }) : Promise.resolve({ attachments: [], errors: [] }),
+  /**
+   * Files dropped on the notes window from a file manager: where, in page coordinates. The
+   * app catches these drops itself (src-tauri/src/file_drop.rs) because WebKitGTK gives the
+   * page only the files' addresses. Returns a function that stops listening.
+   */
+  onFilesDropped: (handler: (spot: { x: number; y: number }) => void): Promise<() => void> =>
+    isTauri
+      ? import("@tauri-apps/api/event").then(({ listen }) => listen<{ x: number; y: number }>("files-dropped", (e) => handler(e.payload)))
+      : import("./mock").then((m) => m.mockOnFilesDropped(handler)),
+  /** Attach the files of the last drop (see onFilesDropped) to a note. */
+  attachDroppedFiles: (noteId: string): Promise<AttachResult> =>
+    isTauri ? call<AttachResult>("attach_dropped_files", { noteId }) : import("./mock").then((m) => m.mockAttachDroppedFiles(noteId)),
   /** Show the file picker and attach the chosen files. */
   attachFiles: (noteId: string) =>
     isTauri ? call<AttachResult>("attach_files", { noteId }) : import("./mock").then((m) => m.mockAttachFiles(noteId)),

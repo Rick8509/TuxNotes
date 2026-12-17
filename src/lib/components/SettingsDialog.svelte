@@ -1,11 +1,12 @@
 <script lang="ts">
   // The Settings window (Ctrl+,): General, Appearance, Backup, Shortcuts, About.
   import { onMount } from "svelte";
-  import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { HardDriveUpload, Info, Keyboard, Palette, SlidersHorizontal, X } from "@lucide/svelte";
   import { api, isTauri } from "../api";
   import { app, type SettingsSection } from "../stores/app.svelte";
   import { AUTO_LOCK_CHOICES, prefs, type AutoLock, type FirstLine, type SortBy, type TextSize, type Theme } from "../stores/prefs.svelte";
+  import { autoLockHint, autoLockLabel } from "../lockWording";
   import type { AppInfo } from "../types";
   import { identity } from "../stores/identity.svelte";
   import { languageName, spelling } from "../stores/spelling.svelte";
@@ -62,7 +63,7 @@
 
   async function openRepo() {
     try {
-      if (isTauri) await openUrl(REPO_URL);
+      if (isTauri) await api.openLink(REPO_URL);
       else window.open(REPO_URL, "_blank", "noopener");
     } catch (e) {
       app.showError(`Couldn't open the browser: ${e}`);
@@ -90,7 +91,6 @@
     { id: "large", label: "Large" },
     { id: "xlarge", label: "Extra Large" },
   ];
-  const autoLockLabel = (m: AutoLock) => (m === 0 ? "Only when TuxNotes closes" : m === 60 ? "After 1 hour" : `After ${m} minutes`);
 
   const firstLines: { id: FirstLine; label: string }[] = [
     { id: "title", label: "Title" },
@@ -123,6 +123,10 @@
         ["Add or edit a link", "Ctrl+K"],
         ["Open link in browser", "Ctrl+Click"],
       ],
+    },
+    {
+      group: "Sections",
+      items: [["Collapse or expand a section", "Click the arrow left of its heading"]],
     },
     {
       group: "Checklists",
@@ -227,6 +231,18 @@
               {/each}
             </div>
           </div>
+          <label class="row">
+            <div class="label">
+              <span>Open the last note when TuxNotes starts</span>
+              <span class="hint">Starts in the same folder with the note you had open.</span>
+            </div>
+            <input
+              type="checkbox"
+              class="switch"
+              checked={prefs.reopenLastNote}
+              onchange={(e) => prefs.set("reopenLastNote", e.currentTarget.checked)}
+            />
+          </label>
         </div>
         <p class="footnote">Notes in Recently Deleted are removed permanently after 30 days.</p>
 
@@ -343,12 +359,12 @@
           </div>
           <div class="row">
             <div class="label">
-              <span>Lock locked notes again</span>
-              <span class="hint">When TuxNotes hasn't been used for a while. They always lock when it closes.</span>
+              <span>Lock notes again</span>
+              <span class="hint">{autoLockHint(prefs.autoLockMinutes)}</span>
             </div>
             <select
               value={String(prefs.autoLockMinutes)}
-              aria-label="Lock locked notes again"
+              aria-label="Lock notes again"
               onchange={(e) => prefs.set("autoLockMinutes", Number(e.currentTarget.value) as AutoLock)}
             >
               {#each AUTO_LOCK_CHOICES as m (m)}
@@ -605,6 +621,8 @@
   }
 
   select {
+    /* As wide as its longest choice; the text beside it wraps instead. */
+    flex: none;
     height: 30px;
     min-width: 150px;
     padding: 0 8px;

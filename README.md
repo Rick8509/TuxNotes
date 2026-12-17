@@ -30,6 +30,7 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 ### Write
 - Titles, headings, **bold**, *italic*, underline, strikethrough, quotes, links and dividers
 - Checklists that move ticked items to the bottom, plus bulleted and numbered lists
+- Collapsible sections: hide everything under a heading with the arrow next to it; a divider ends a section
 - Tables: add and remove rows and columns, merge cells, resize columns
 - Code blocks with colours for about 35 languages and a Copy button
 - **Slash commands**: type `/` to insert a heading, checklist, table, picture, today's date and more
@@ -51,7 +52,8 @@ Folders, checklists, tables, pictures and code, saved as you type on your own co
 - Open text and code files from your file manager (**Open With → TuxNotes**), the terminal (`tuxnotes notes.txt`) or with `Ctrl+O`
 - Tabs, syntax colours for about 140 languages, line numbers, folding and word wrap
 - Saves safely, keeps each file's encoding and line endings, and notices changes made by other programs
-- Markdown files open as a formatted page you can edit like a note; saving changes only what you edited
+- Markdown files open as a formatted page you can edit like a note, with the pictures next to them; saving changes only what you edited
+- CSV and TSV files open as a table (or as text to edit them), Excel and OpenDocument spreadsheets as tables to look at, and Word documents (.docx) as a page to read
 
 ### And also
 - Export a note as Markdown or PDF, print it, and import Markdown files
@@ -128,7 +130,7 @@ Every release lists SHA-256 checksums in `SHA256SUMS.txt` (`sha256sum -c SHA256S
 | Show or hide the sidebar / focus mode | `Ctrl+Alt+S` / `Ctrl+Alt+F` |
 | Full screen / zoom in / zoom out | `F11` / `Ctrl+=` / `Ctrl+-` |
 | Files window: save / save as / close tab / next tab | `Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+W` / `Ctrl+Tab` |
-| Files window: wrap lines / Markdown as page or text | `Alt+Z` / `Ctrl+Shift+M` |
+| Files window: wrap lines / Markdown as page or text, CSV as table or text | `Alt+Z` / `Ctrl+Shift+M` |
 
 All of them are also in **Settings → Shortcuts**.
 </details>
@@ -139,7 +141,7 @@ Everything is stored on your computer in `~/.local/share/io.github.Rick8509.TuxN
 
 ### Locked notes
 
-Choose **Lock Note…** in a note's **⋯** menu (or right-click it in the list). One password covers all locked notes, with an optional hint. A locked note's text is encrypted with XChaCha20-Poly1305, with the key protected by your password through Argon2id; neither is ever saved unencrypted. Locked notes lock again when you click the padlock, after a while without using TuxNotes (Settings → General), and when TuxNotes closes.
+Choose **Lock Note…** in a note's **⋯** menu (or right-click it in the list). One password covers all locked notes, with an optional hint. A locked note's text is encrypted with XChaCha20-Poly1305, with the key protected by your password through Argon2id; neither is ever saved unencrypted. Locked notes lock again when you click the padlock and when TuxNotes closes. In **Settings → General → Lock notes again** you choose when else: right after leaving the note, or after 5 minutes to an hour without using TuxNotes (10 minutes at first).
 
 Good to know: a locked note's **title** (its first line) stays visible in the list and in search, **pictures and files** in it aren't encrypted, and **a forgotten password can't be recovered**.
 

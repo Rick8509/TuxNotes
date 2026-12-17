@@ -2,10 +2,14 @@
 // through methods so autosave, list ordering and counts stay consistent.
 
 import { api, errorText } from "../api";
-import { prefs, type SortBy } from "./prefs.svelte";
+import { forgetCollapsed } from "../collapsed";
+import { LOCK_ON_LEAVE, prefs, type SortBy } from "./prefs.svelte";
+import { lockedMessage } from "../lockWording";
 import type { DocJSON, Folder, LockStatus, Note, NoteFilter, NoteSummary } from "../types";
 import { sameFilter } from "../types";
+import { isBlank } from "../text";
 import { descendantIds } from "../folders";
+import type { Place } from "../lastNote";
 
 const SAVE_DELAY_MS = 400;
 const SEARCH_DELAY_MS = 150;
@@ -83,10 +87,16 @@ class AppState {
   focusSearchTick = $state(0);
   /** Bumped to open the find bar in the open note (Ctrl+F in the editor). */
   findInNoteTick = $state(0);
+  /** Collapse or expand sections of the open note (the command palette asks the editor). */
+  sectionRequest = $state<{ action: "toggle" | "collapse" | "expand" } | null>(null);
   /** Show the inline "new folder" field in the sidebar. */
   creatingFolder = $state(false);
   /** Where the folder being created goes (null = top level). */
   newFolderParent = $state<string | null>(null);
+  /** The start-up has opened its note (see init): from then on, where you are is remembered. */
+  started = $state(false);
+  /** What the editor shows: the note it can edit (null for a locked one) and its text now. */
+  readEditor: (() => { id: string | null; content: DocJSON }) | null = null;
 
   private pending: { id: string; getContent: () => DocJSON } | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -105,6 +115,13 @@ class AppState {
 
   get visibleNotes(): NoteSummary[] {
     return this.searchResults ?? this.notes;
+  }
+
+  /** Where you are, for "Open the last note when TuxNotes starts". Recently Deleted isn't
+   *  reopened: TuxNotes then starts in All Notes with the top note. */
+  get place(): Place {
+    if (this.filter.kind === "trash") return { folderId: null, noteId: null };
+    return { folderId: this.filter.kind === "folder" ? this.filter.folderId : null, noteId: this.selectedId };
   }
 
   get allCount(): number {
@@ -219,12 +236,33 @@ class AppState {
 
   // ------------------------------------------------------------ lifecycle
 
-  async init() {
+  /** Load everything and open All Notes with the top note, or `place` (where you were last
+   *  time, for Settings → General → "Open the last note when TuxNotes starts"). */
+  async init(place: Place | null = null) {
     this.dataVersion = await api.dataVersion().catch(() => null);
     await this.refreshLock();
     await this.refreshCounts();
+    await this.openPlace(place);
+    this.started = true;
+  }
+
+  /** Open the folder and note of `place`. A folder that's gone means All Notes, a note
+   *  that's gone (or in Recently Deleted) the top note. A note that isn't in the folder
+   *  any more (moved, or opened from search results) is shown in All Notes. */
+  private async openPlace(place: Place | null) {
+    const folderId = place?.folderId;
+    if (folderId && this.folders.some((f) => f.id === folderId)) this.filter = { kind: "folder", folderId };
     await this.loadNotes();
-    await this.selectNote(this.notes[0]?.id ?? null);
+    const id = place?.noteId;
+    const listed = () => !!id && this.notes.some((n) => n.id === id);
+    if (id && !listed() && this.filter.kind === "folder") {
+      const all = await this.guard(() => api.listNotes({ kind: "all" }));
+      if (all?.some((n) => n.id === id)) {
+        this.filter = { kind: "all" };
+        await this.loadNotes();
+      }
+    }
+    await this.selectNote(listed() ? id! : (this.notes[0]?.id ?? null));
   }
 
   /** Reload the note list (e.g. after importing) and open `selectId`. */
@@ -350,25 +388,27 @@ class AppState {
   async setFilter(filter: NoteFilter) {
     await this.flush();
     if (sameFilter(filter, this.filter) && !this.searchResults) return;
-    await this.discardIfLeavingBlank(null);
+    const discarded = await this.discardIfLeavingBlank(null);
     this.filter = filter;
     this.clearSearch();
     await this.loadNotes();
+    if (discarded) this.removeFromLists(discarded);
     await this.selectNote(this.notes[0]?.id ?? null);
   }
 
   async selectNote(id: string | null) {
     await this.flush();
-    await this.discardIfLeavingBlank(id);
+    const discarded = await this.discardIfLeavingBlank(id);
+    await this.lockOnLeaving(id);
     const token = ++this.loadToken;
     this.selectedId = id;
-    if (!id) {
-      this.current = null;
-      return;
-    }
-    const note = await this.guard(() => api.getNote(id));
+    const note = (id && (await this.guard(() => api.getNote(id)))) || null;
+    // A discarded empty note stays on screen until the next note is ready, so the page
+    // doesn't show "No note selected" for a moment in between.
+    if (discarded) this.removeFromLists(discarded);
     // Ignore stale responses when the user clicks quickly through the list.
-    if (token === this.loadToken && note) this.current = note;
+    if (token !== this.loadToken) return;
+    if (note || !id || discarded) this.current = note;
   }
 
   // ---------------------------------------------------------------- search
@@ -395,36 +435,71 @@ class AppState {
 
   // ----------------------------------------------------------------- notes
 
+  /** "Lock notes again: Right after leaving": leaving any note while locked
+   *  notes are open locks them all, so the next locked note asks for the password. */
+  private async lockOnLeaving(nextId: string | null) {
+    if (prefs.autoLockMinutes !== LOCK_ON_LEAVE || !this.lock.unlocked || this.current?.id === nextId) return;
+    const status = await this.guard(() => api.lockNotes());
+    if (status) this.lock = status;
+  }
+
+  /** With that choice, locked notes stay open only while one of them is on screen. */
+  private async lockUnlessInLockedNote() {
+    if (prefs.autoLockMinutes === LOCK_ON_LEAVE && this.lock.unlocked && !this.current?.isLocked) await this.lockNow();
+  }
+
   /**
    * Like Apple Notes: a note that was created but left without any content is
    * deleted when you move away from it, instead of cluttering the list.
+   * Returns its id; the caller takes it off the list and the screen when the next note
+   * is ready, so nothing blinks.
    */
-  private async discardIfLeavingBlank(nextId: string | null) {
+  private async discardIfLeavingBlank(nextId: string | null): Promise<string | null> {
     const prev = this.current;
     // Cheap check first; the backend does the strict "is it really empty" test.
-    if (!prev || prev.id === nextId || prev.deletedAt || prev.title !== "") return;
+    if (!prev || prev.id === nextId || prev.deletedAt || prev.title !== "") return null;
     const removed = await this.guard(() => api.discardNoteIfBlank(prev.id));
-    if (!removed) return;
-    this.notes = this.notes.filter((n) => n.id !== prev.id);
-    if (this.searchResults) this.searchResults = this.searchResults.filter((n) => n.id !== prev.id);
-    if (this.current?.id === prev.id) {
-      this.current = null;
-      this.selectedId = null;
-    }
+    if (!removed) return null;
     await this.refreshCounts();
+    return prev.id;
+  }
+
+  /** The open note is still empty, in the folder a new note would go in. */
+  private openNoteIsBlank(): boolean {
+    const cur = this.current;
+    const shown = this.readEditor?.();
+    if (!cur || !shown || shown.id !== cur.id || cur.deletedAt || cur.isLocked || this.isTrash) return false;
+    if (this.filter.kind === "folder" && cur.folderId !== this.filter.folderId) return false;
+    return this.notes.some((n) => n.id === cur.id) && isBlank(shown.content);
   }
 
   async newNote() {
     await this.flush();
-    await this.discardIfLeavingBlank(null);
+    // Already in an empty note: stay in it, rather than deleting it and making another
+    // (which made the screen blink).
+    if (this.openNoteIsBlank()) {
+      this.clearSearch();
+      this.focusEditorTick++;
+      return;
+    }
+    const discarded = await this.discardIfLeavingBlank(null);
+    await this.lockOnLeaving(null);
     if (this.isTrash) {
       this.filter = { kind: "all" };
     }
     this.clearSearch();
     const folderId = this.filter.kind === "folder" ? this.filter.folderId : null;
     const note = await this.guard(() => api.createNote(folderId));
-    if (!note) return;
+    if (!note) {
+      if (discarded) {
+        this.removeFromLists(discarded);
+        this.current = null;
+        this.selectedId = null;
+      }
+      return;
+    }
     await this.loadNotes();
+    if (discarded) this.removeFromLists(discarded);
     if (!this.notes.some((n) => n.id === note.id)) this.notes.unshift(toSummary(note));
     this.loadToken++;
     this.selectedId = note.id;
@@ -476,11 +551,11 @@ class AppState {
     if (!(await this.ensureUnlocked())) return;
     const summary = await this.guard(() => api.lockNote(id));
     if (!summary) return;
+    forgetCollapsed(id);
     this.replaceSummary(summary);
     await this.refreshLock();
-    const idle = prefs.autoLockMinutes;
-    const after = idle === 0 ? "" : idle === 60 ? ", after an hour without use" : `, after ${idle} minutes without use`;
-    this.showInfo(`Note locked. It stays open until you choose Lock Now${after} or when TuxNotes closes.`);
+    await this.lockUnlessInLockedNote();
+    this.showInfo(lockedMessage(prefs.autoLockMinutes, this.lock.unlocked && this.current?.id === id));
   }
 
   async removeLock(id: string) {
@@ -491,6 +566,7 @@ class AppState {
     this.replaceSummary(summary);
     await this.reloadCurrent();
     await this.refreshLock();
+    await this.lockUnlessInLockedNote();
   }
 
   /** Unlock with a password typed on the lock screen. Returns an error message, or null. */

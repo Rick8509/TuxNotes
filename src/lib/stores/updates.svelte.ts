@@ -1,7 +1,6 @@
 // "A new version is out": once a day (Settings → General → Updates) TuxNotes asks GitHub
 // for the latest release; a card in the sidebar shows a newer one until it's dismissed.
 // The last answer is kept, so the card shows right away at the next start.
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, errorText, isTauri } from "../api";
 import type { UpdateInfo } from "../types";
 import { identity } from "./identity.svelte";
@@ -101,7 +100,7 @@ class Updates {
   async openReleasePage() {
     const url = this.info?.url;
     if (!url || !isReleasePage(url)) return;
-    if (isTauri) await openUrl(url);
+    if (isTauri) await api.openLink(url);
     else window.open(url, "_blank", "noopener");
   }
 

@@ -1,7 +1,8 @@
 //! Attachments in the app: the `attachment://` protocol that serves files to the editor,
 //! and the commands to add, open and save them. Storage rules live in tuxnotes-core.
 
-use std::path::PathBuf;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::http::{Response, StatusCode, header};
@@ -10,8 +11,8 @@ use tauri::{AppHandle, Manager, State, UriSchemeContext};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
-use tuxnotes_core::Attachment;
 use tuxnotes_core::attachments::is_valid_id;
+use tuxnotes_core::{Attachment, Store};
 
 use crate::AppState;
 
@@ -102,11 +103,27 @@ pub(crate) fn percent_decode(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Add pasted or dropped file data. The bytes arrive as the raw request body; the note id,
+/// The file data sent to `add_attachment`. Normally it's the raw request body. If Tauri's
+/// own route for that is ever blocked (it was, by the window's security rules: b12, b13),
+/// Tauri quietly sends everything another way, where the bytes come as a JSON list of
+/// numbers: accepted too, so pictures still save, just more slowly.
+fn body_bytes(body: &InvokeBody) -> Option<Cow<'_, [u8]>> {
+    match body {
+        InvokeBody::Raw(bytes) => Some(Cow::Borrowed(bytes)),
+        InvokeBody::Json(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect::<Option<Vec<u8>>>()
+            .map(Cow::Owned),
+        InvokeBody::Json(_) => None,
+    }
+}
+
+/// Add pasted or dropped file data. The bytes arrive as the request body; the note id,
 /// file name and type come in `x-note-id`, `x-filename` and `x-mime` headers (percent-encoded).
 #[tauri::command]
 pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<Attachment> {
-    let InvokeBody::Raw(bytes) = request.body() else {
+    let Some(bytes) = body_bytes(request.body()) else {
         return Err("No file data was received.".into());
     };
     let header = |name: &str| {
@@ -124,7 +141,7 @@ pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdRe
             header("x-note-id").as_deref(),
             &header("x-filename").unwrap_or_default(),
             &header("x-mime").unwrap_or_default(),
-            bytes,
+            &bytes,
         )
         .map_err(err)
 }
@@ -132,9 +149,62 @@ pub fn add_attachment(state: State<'_, AppState>, request: Request<'_>) -> CmdRe
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachResult {
-    attachments: Vec<Attachment>,
+    pub(crate) attachments: Vec<Attachment>,
     /// Files that couldn't be added (e.g. too large), as user-facing messages.
-    errors: Vec<String>,
+    pub(crate) errors: Vec<String>,
+}
+
+/// Attach files from disk to a note. What can't be attached (a folder, a file that's too
+/// large or can't be read) becomes a message in `errors`.
+pub(crate) fn add_files(
+    store: &Store,
+    dir: &Path,
+    note_id: &str,
+    paths: &[PathBuf],
+    result: &mut AttachResult,
+) {
+    for path in paths {
+        if path.is_dir() {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            result
+                .errors
+                .push(format!("“{name}” is a folder; only files can be attached."));
+            continue;
+        }
+        match store.add_attachment_from_file(dir, Some(note_id), path) {
+            Ok(a) => result.attachments.push(a),
+            Err(e) => result.errors.push(e.to_string()),
+        }
+    }
+}
+
+/// [`add_files`], off the main thread.
+pub(crate) async fn attach_paths(
+    app: AppHandle,
+    note_id: String,
+    paths: Vec<PathBuf>,
+) -> CmdResult<AttachResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let store = state.store.lock().map_err(|_| "note store unavailable")?;
+        let mut result = AttachResult {
+            attachments: Vec::new(),
+            errors: Vec::new(),
+        };
+        add_files(
+            &store,
+            &state.attachments_dir,
+            &note_id,
+            &paths,
+            &mut result,
+        );
+        Ok(result)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Show the system file picker and attach the chosen files.
@@ -157,23 +227,7 @@ pub async fn attach_files(app: AppHandle, note_id: String) -> CmdResult<AttachRe
         .into_iter()
         .filter_map(|f| f.into_path().ok())
         .collect();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let store = state.store.lock().map_err(|_| "note store unavailable")?;
-        let mut result = AttachResult {
-            attachments: Vec::new(),
-            errors: Vec::new(),
-        };
-        for path in paths {
-            match store.add_attachment_from_file(&state.attachments_dir, Some(&note_id), &path) {
-                Ok(a) => result.attachments.push(a),
-                Err(e) => result.errors.push(e.to_string()),
-            }
-        }
-        Ok(result)
-    })
-    .await
-    .map_err(err)?
+    attach_paths(app, note_id, paths).await
 }
 
 /// Paste from the system clipboard into a note: files copied in a file manager, or else
@@ -194,24 +248,7 @@ pub async fn paste_from_clipboard(app: AppHandle, note_id: String) -> CmdResult<
         };
         let dir = &state.attachments_dir;
         match clip {
-            Clip::Files(paths) => {
-                for path in paths {
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    if path.is_dir() {
-                        result
-                            .errors
-                            .push(format!("“{name}” is a folder; only files can be attached."));
-                        continue;
-                    }
-                    match store.add_attachment_from_file(dir, Some(&note_id), &path) {
-                        Ok(a) => result.attachments.push(a),
-                        Err(e) => result.errors.push(e.to_string()),
-                    }
-                }
-            }
+            Clip::Files(paths) => add_files(&store, dir, &note_id, &paths, &mut result),
             Clip::Image(png) => {
                 let a = store
                     .add_attachment(dir, Some(&note_id), "Pasted image.png", "image/png", &png)
@@ -284,7 +321,7 @@ async fn clipboard_attachable(_app: &AppHandle) -> CmdResult<Clip> {
 
 /// Local file paths from a text/uri-list (one URI per line, "#" lines are comments).
 #[cfg(target_os = "linux")]
-fn local_files(uri_list: &str) -> Vec<PathBuf> {
+pub(crate) fn local_files(uri_list: &str) -> Vec<PathBuf> {
     uri_list
         .lines()
         .map(str::trim)
@@ -367,7 +404,65 @@ pub async fn save_attachment_as(app: AppHandle, id: String) -> CmdResult<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{body_bytes, percent_decode};
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn file_data_arrives_raw_or_as_a_list_of_numbers() {
+        let raw = InvokeBody::Raw(vec![137, 80, 78, 71]);
+        assert_eq!(body_bytes(&raw).as_deref(), Some(&[137u8, 80, 78, 71][..]));
+        let listed = InvokeBody::Json(serde_json::json!([137, 80, 78, 71]));
+        assert_eq!(
+            body_bytes(&listed).as_deref(),
+            Some(&[137u8, 80, 78, 71][..])
+        );
+        assert_eq!(
+            body_bytes(&InvokeBody::Json(serde_json::json!([]))).as_deref(),
+            Some(&[][..])
+        );
+        for not_bytes in [
+            serde_json::json!({ "0": 137 }),
+            serde_json::json!([1, 256]),
+            serde_json::json!([1, -1]),
+            serde_json::json!(["a"]),
+        ] {
+            assert!(body_bytes(&InvokeBody::Json(not_bytes)).is_none());
+        }
+    }
+
+    /// Tauri talks to the window over its own `ipc:` address. Without it in the security
+    /// rules, picture data can't be saved (rotate, Edit Image → Done: b12, b13).
+    #[test]
+    fn the_window_may_talk_to_tauri() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let rule = |name: &str| {
+            csp.split(';')
+                .map(str::trim)
+                .find_map(|d| d.strip_prefix(name)?.strip_prefix(' '))
+                .unwrap_or_else(|| panic!("no {name} rule"))
+                .split_whitespace()
+                .collect::<Vec<_>>()
+        };
+        let connect = rule("connect-src");
+        for needed in ["'self'", "ipc:", "http://ipc.localhost"] {
+            assert!(
+                connect.contains(&needed),
+                "connect-src lacks {needed}: {connect:?}"
+            );
+        }
+        // Pictures in notes, and in Markdown files in the Files window (b18).
+        let img = rule("img-src");
+        for needed in [
+            "attachment:",
+            "http://attachment.localhost",
+            "mdpicture:",
+            "http://mdpicture.localhost",
+        ] {
+            assert!(img.contains(&needed), "img-src lacks {needed}: {img:?}");
+        }
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

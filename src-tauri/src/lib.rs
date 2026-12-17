@@ -4,12 +4,16 @@ mod backup_service;
 mod commands;
 mod credentials;
 mod export;
+mod file_drop;
 mod files;
 mod google_client;
 mod identity;
+mod instance;
 mod legacy_id;
+mod links;
 mod settings;
 mod spelling;
+mod spreadsheets;
 mod updates;
 
 use std::sync::Mutex;
@@ -45,6 +49,11 @@ pub fn run() {
         return;
     }
 
+    // Already running: hand over with the desktop's permission to come to the front (b23).
+    if instance::hand_over(&context.config().identifier) {
+        return;
+    }
+
     // Files given on the command line ("Open With TuxNotes", `tuxnotes notes.txt`) open in
     // the Files window; the notes window then stays hidden until asked for.
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -55,10 +64,11 @@ pub fn run() {
         // Must be first: a second launch opens its files here, or shows the notes window.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let paths = files::paths_from_args(&args, std::path::Path::new(&cwd));
+            let token = instance::token_from_args(&args);
             if paths.is_empty() {
-                files::show_notes_window(app);
+                files::show_notes_window(app, token);
             } else {
-                files::open_paths(app, paths);
+                files::open_paths(app, paths, token);
             }
         }))
         // Remember window size, position and maximized state between launches. Not whether
@@ -75,11 +85,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // Serves note images/files to the editor by id (see attachments.rs).
         .register_asynchronous_uri_scheme_protocol("attachment", attachments::handle_protocol)
+        // Pictures in Markdown files open in the Files window (see files.rs).
+        .register_asynchronous_uri_scheme_protocol("mdpicture", files::handle_picture_protocol)
         .on_window_event(files::on_window_event)
         .setup(move |app| {
             app.manage(files::OpenFiles::default());
             if started_for_files {
-                files::open_paths(app.handle(), startup_files.clone());
+                files::open_paths(app.handle(), startup_files.clone(), None);
             }
             // ~/.local/share/<identifier>/notes.db and ~/.config/<identifier>/settings.json
             let data_dir = app.path().app_data_dir()?;
@@ -124,6 +136,11 @@ pub fn run() {
                 attachments_dir,
             });
             app.manage(export::ImportSession::default());
+            app.manage(file_drop::DroppedFiles::default());
+            #[cfg(target_os = "linux")]
+            if let Some(main) = app.get_webview_window("main") {
+                file_drop::catch_drops(&main);
+            }
             spawn_auto_backup(app.handle().clone());
             Ok(())
         })
@@ -171,10 +188,13 @@ pub fn run() {
             commands::app_info,
             files::take_pending_files,
             files::read_text_file,
+            files::read_word_file,
             files::open_file_dialog,
             files::file_status,
             files::save_text_file,
             files::save_text_file_as,
+            spreadsheets::read_spreadsheet,
+            links::open_link,
             spelling::spelling_info,
             spelling::set_spelling,
             updates::check_for_update,
@@ -184,6 +204,7 @@ pub fn run() {
             attachments::open_attachment,
             attachments::attachment_image,
             attachments::save_attachment_as,
+            file_drop::attach_dropped_files,
             export::export_markdown,
             export::pick_markdown_files,
             export::import_image,
@@ -198,7 +219,7 @@ pub fn run() {
             if let tauri::RunEvent::Ready = event
                 && !started_for_files
             {
-                files::show_notes_window(app);
+                files::show_notes_window(app, None);
             }
         });
 }

@@ -4,6 +4,8 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-17
+
 ### Starting TuxNotes
 - **Opens the last note.** TuxNotes starts in the folder you were in, with the note you had open (the note list scrolls to it), instead of All Notes with the top note. If that note was deleted since, the folder's top note opens; a note that's now in another folder, or that you opened from search results, opens in All Notes. Recently Deleted isn't reopened, and a locked note opens on its lock screen. To start with the top note as before, turn off Settings → General → **Open the last note when TuxNotes starts**.
 

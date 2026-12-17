@@ -25,6 +25,7 @@
   import { getCollapsed, setCollapsed } from "../collapsed";
   import { cursorBeside } from "../editor/marginClick";
   import { RightClickWord } from "../editor/rightClickWord";
+  import { SideCursorExtension } from "../editor/sideCursor";
   import { SearchHighlight, getSearch, goToMatch, scrollToPos, setSearch } from "../editor/search";
   import { SlashCommands, slashPluginKey, type SlashCommand, type SlashMenuView } from "../editor/slashCommands";
   import { SpellRecheck, recheckSpelling } from "../editor/spellRecheck";
@@ -747,12 +748,18 @@
     if (request) untrack(() => runSectionCommand(request.action));
   });
 
+  /** Where the last mouse press in the note's page started. */
+  let pressedOn: EventTarget | null = null;
+
   /** Clicking the empty space below the text puts the cursor at the end, like Apple Notes.
    *  Clicking the margin beside a line puts it on that line: at its start from the left, at
-   *  its end from the right (next to a table: in the first or last cell of that row). */
+   *  its end from the right. Next to a table, picture, file or divider: the tall cursor on
+   *  that side of it (editor/sideCursor.ts). */
   function onScrollerClick(e: MouseEvent) {
     const ed = editor;
-    if (e.target !== scroller || !ed?.isEditable) return;
+    // Only a click that started there too: not one pressed on a fold arrow (or anything
+    // else) that ended over the margin because the note moved under the mouse meanwhile.
+    if (e.target !== scroller || pressedOn !== scroller || !ed?.isEditable) return;
     const shown = [...ed.view.dom.children].filter((el) => el.getClientRects().length);
     const last = shown[shown.length - 1];
     if (!last || e.clientY >= last.getBoundingClientRect().bottom) return focusEnd(ed);
@@ -778,6 +785,7 @@
         RightClickWord,
         // Underlines for mistakes already in the note (b14).
         SpellRecheck.configure({ enabled: () => prefs.spellCheck }),
+        SideCursorExtension,
         Placeholder.configure({
           // An empty note: "Start writing…". The empty line you're on: how to insert things.
           placeholder: ({ editor: e, node }) =>
@@ -1004,6 +1012,7 @@
     class:hidden={!note || hidden}
     style:--editor-font-size="{TEXT_SIZE_PX[prefs.textSize]}px"
     bind:this={scroller}
+    onmousedown={(e) => (pressedOn = e.target)}
     onclick={onScrollerClick}
   >
     <div class="date">{note ? formatEditorDate(note.updatedAt) : ""}</div>

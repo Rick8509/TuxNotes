@@ -1,6 +1,7 @@
 // Clicking the margin beside a line puts the cursor on that line (left: its start, right:
-// its end; beside a table, in that row), not at the end of the note. Clicking below the text
-// still goes to the end.
+// its end), not at the end of the note. Beside a table, a picture or a divider: the tall
+// cursor on that side of it (more in side-cursor.test.mjs). Clicking below the text still
+// goes to the end.
 import puppeteer from "puppeteer-core";
 const BASE = process.env.BASE_URL ?? "http://localhost:4173";
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
@@ -75,6 +76,7 @@ const cursor = () => page.evaluate(() => {
   if (!s.rangeCount || !document.querySelector(".prose").contains(s.anchorNode)) return { line: null };
   const el = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode;
   const line = el.closest("p, h1, h2, h3, pre");
+  if (!line) return { line: null };
   const r = document.createRange(); r.selectNodeContents(line); r.setEnd(s.anchorNode, s.anchorOffset);
   const at = r.toString().length;
   return { line: line.textContent, at: at === 0 ? "start" : at === line.textContent.length ? "end" : at, focused: document.activeElement === document.querySelector(".prose") };
@@ -101,18 +103,29 @@ const expect = async (name, x, y, line, at) => {
   const c = await clickAt(x, y);
   check(name, c.line === line && c.at === at && c.focused, JSON.stringify(c));
 };
+/** The tall cursor beside a table, picture or divider: which side of `sel` it's drawn on. */
+const expectBeside = async (name, x, y, sel, side) => {
+  await clickAt(x, y);
+  const r = await page.evaluate((sel, side) => {
+    const bar = document.querySelector(".side-cursor");
+    if (!bar || getComputedStyle(bar).display === "none") return { shown: false };
+    const b = bar.getBoundingClientRect(), e = document.querySelector(sel).getBoundingClientRect();
+    return { shown: true, ok: side === "left" ? Math.abs(b.right - (e.left - 3)) <= 2 : Math.abs(b.left - (e.right + 3)) <= 2, focused: document.activeElement === document.querySelector(".prose") };
+  }, sel, side);
+  check(name, r.shown && r.ok && r.focused, JSON.stringify(r));
+};
 
 const row = async (n) => box(".prose table tr:nth-child(" + n + ")");
-await expect("left of a table row: its first cell, at the start", LEFT, (await row(2)).y, "1", "start");
-await expect("right of a table row: its last cell, at the end", RIGHT, (await row(3)).y, "two", "end");
-await expect("right of the table's header row", RIGHT, (await row(1)).y, "Try this", "end");
+await expectBeside("left of a table row: the tall cursor on the table's left", LEFT, (await row(2)).y, ".prose table", "left");
+await expectBeside("right of a table row: on the table's right", RIGHT, (await row(3)).y, ".prose table", "right");
+await expectBeside("right of the table's header row: the same", RIGHT, (await row(1)).y, ".prose table", "right");
 await expect("left of the line after the table: its start", LEFT, (await box(".prose > p", "Right after the table")).y, "Right after the table", "start");
 await expect("right of the line after the table: its end", RIGHT, (await box(".prose > p", "Right after the table")).y, "Right after the table", "end");
 await expect("left of a bullet", LEFT, (await box(".prose li", "Bullet one")).y, "Bullet one", "start");
 await expect("left of a checklist item", LEFT, (await box('.prose ul[data-type="taskList"] li')).y, "Task one", "start");
 await expect("right of a checklist item", RIGHT, (await box('.prose ul[data-type="taskList"] li')).y, "Task one", "end");
-await expect("left of the divider: the line before it", LEFT, (await box(".prose hr")).y, "Task one", "end");
-await expect("right of the divider: the line after it", RIGHT, (await box(".prose hr")).y, "After the divider", "start");
+await expectBeside("left of the divider: the tall cursor on its left", LEFT, (await box(".prose hr")).y, ".prose hr", "left");
+await expectBeside("right of the divider: on its right", RIGHT, (await box(".prose hr")).y, ".prose hr", "right");
 await expect("right of a code block: its end", RIGHT, (await box(".prose pre")).y, "let x = 1", "end");
 
 // A line that wraps: the start or end of the part at that height, not of the whole line.
@@ -142,8 +155,8 @@ await page.mouse.click(folded.l - 14, folded.y); await sleep(250);
 check("the arrow expands it again", await shown("Folded text"));
 
 const pic = await box(".prose .note-image-frame");
-await expect("left of the picture: the line before it", LEFT, pic.y, "Picture goes below", "end");
-await expect("right of the picture: the line after it", RIGHT, pic.y, "Last line of the note", "start");
+await expectBeside("left of the picture: the tall cursor on its left", LEFT, pic.y, ".prose .note-image-frame", "left");
+await expectBeside("right of the picture: on its right", RIGHT, pic.y, ".prose .note-image-frame", "right");
 await page.evaluate(() => { const s = document.querySelector(".prose").closest(".scroll"); s.scrollTop = s.scrollHeight; });
 await sleep(150);
 const lastLine = await box(".prose > p", "Last line of the note");
@@ -153,10 +166,10 @@ await expect("below the text, in the margin: the end of the note", LEFT, lastLin
 // Typing after a margin click goes where the cursor is.
 await page.evaluate(() => { document.querySelector(".prose").closest(".scroll").scrollTop = 0; });
 await sleep(150);
-await clickAt(RIGHT, (await row(3)).y);
+await clickAt(RIGHT, (await box(".prose > p", "Right after the table")).y);
 await page.keyboard.type("!");
 await sleep(1500);
-check("typing goes into that table cell", (await page.evaluate(() => document.querySelector(".prose table tr:nth-child(3) td:last-child").textContent)) === "two!");
+check("typing goes on that line", (await page.evaluate(() => [...document.querySelectorAll(".prose > p")].some((e) => e.textContent === "Right after the table!"))));
 await page.keyboard.press("Backspace");
 await sleep(1500);
 check("only clicking changed nothing in the note", (await saved()) === before);

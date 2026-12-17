@@ -10,6 +10,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { AllSelection, NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { SideCursor } from "./sideCursor";
 
 export interface Section {
   /** Position of the heading. */
@@ -105,10 +106,13 @@ function hiding(state: EditorState, pos: number): Section[] {
   return s ? s.sections.filter((x) => s.collapsed.has(x.pos) && pos >= x.from && pos < x.to) : [];
 }
 
-/** Where the cursor (or the moving end of the selection) is. Select All doesn't count. */
+/** Where the cursor (or the moving end of the selection) is. Select All doesn't count. The
+ *  tall cursor beside a table or picture (sideCursor.ts) is where that block is: on its
+ *  right it's just past the block, which is also where the block's section ends (b1). */
 function cursorPos(state: EditorState): number | null {
   const { selection } = state;
   if (selection instanceof AllSelection) return null;
+  if (selection instanceof SideCursor) return selection.blockPos;
   return selection instanceof NodeSelection ? selection.from : selection.head;
 }
 
@@ -117,8 +121,9 @@ function cursorPos(state: EditorState): number | null {
 function collapseTo(state: EditorState, collapsed: Iterable<number>, tr: Transaction = state.tr): Transaction {
   const next = new Set(collapsed);
   tr.setMeta(sectionsKey, next);
-  const { from, to } = tr.selection;
   if (tr.selection instanceof AllSelection) return tr;
+  let { from, to } = tr.selection;
+  if (tr.selection instanceof SideCursor) from = to = tr.selection.blockPos;
   const hiders = findSections(tr.doc).filter((s) => next.has(s.pos) && from < s.to && to >= s.from);
   // The outermost one: its heading is sure to be visible.
   if (hiders.length) tr.setSelection(TextSelection.create(tr.doc, hiders[0].from - 1));

@@ -1,9 +1,10 @@
 // Where a click in the margin beside the text puts the cursor: on the line at that height,
-// at its start when clicked on the left and at its end on the right. Beside a table that's
-// the row's first or last cell; beside a picture or a divider, the line before or after it.
+// at its start when clicked on the left and at its end on the right. Beside a table, a
+// picture, a file or a divider: the tall cursor on that side of it (see sideCursor.ts).
 
-import { Selection, TextSelection } from "@tiptap/pm/state";
+import { TextSelection, type Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { SideCursor } from "./sideCursor";
 
 interface Line {
   /** Position of the line's node (a paragraph, heading, code block, picture, divider…). */
@@ -55,13 +56,13 @@ export function cursorBeside(view: EditorView, x: number, y: number): Selection 
   // one cell): the one at that height.
   const line = candidates.sort((a, b) => (fromLeft ? a.left - b.left : b.right - a.right) || distance(a.el, y) - distance(b.el, y))[0];
   const { doc } = view.state;
-  if (!line.text) {
-    const before = doc.resolve(line.pos);
-    const after = doc.resolve(line.pos + line.size);
-    return fromLeft
-      ? (Selection.findFrom(before, -1, true) ?? Selection.findFrom(after, 1, true))
-      : (Selection.findFrom(after, 1, true) ?? Selection.findFrom(before, -1, true));
+  const side = fromLeft ? "left" : "right";
+  // In a table (even a picture in a cell): beside the table.
+  const $line = doc.resolve(line.pos);
+  for (let d = $line.depth; d > 0; d--) {
+    if ($line.node(d).type.spec.tableRole === "table") return SideCursor.at(doc, $line.before(d), side);
   }
+  if (!line.text) return SideCursor.at(doc, line.pos, side);
   // The start or end of the visual line at that height, when the text wraps over several.
   const start = line.pos + 1;
   const end = line.pos + line.size - 1;

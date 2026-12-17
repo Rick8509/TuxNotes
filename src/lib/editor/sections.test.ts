@@ -2,6 +2,7 @@ import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vitest";
 import { Sections, findSections, getSections, sectionKeys, sectionsKey, visibleEnd, withCollapsed } from "./sections";
+import { SideCursor } from "./sideCursor";
 
 const schema = new Schema({
   nodes: {
@@ -10,12 +11,14 @@ const schema = new Schema({
     heading: { group: "block", content: "text*", attrs: { level: { default: 2 } } },
     quote: { group: "block", content: "block+" },
     horizontalRule: { group: "block" },
+    image: { group: "block" },
     text: {},
   },
 });
 const h = (level: number, t: string) => schema.node("heading", { level }, t ? [schema.text(t)] : []);
 const p = (t = "") => schema.node("paragraph", null, t ? [schema.text(t)] : []);
 const hr = () => schema.node("horizontalRule");
+const img = () => schema.node("image");
 const docOf = (...blocks: ReturnType<typeof p>[]) => schema.node("doc", null, blocks);
 
 const plugin = Sections.config.addProseMirrorPlugins!.call({ options: { onchange: () => {} } } as never)[0];
@@ -120,6 +123,28 @@ describe("collapsing", () => {
     const s = withCollapsed(inA, [sectionKeys(findSections(PLAN))[0]]);
     expect(collapsed(s)).toEqual(["A"]);
     expect(s.selection.$head.parent.textContent).toBe("A");
+  });
+
+  it("the tall cursor right of a picture at a section's end counts as in the section (b1)", () => {
+    const doc = docOf(p("Plan"), h(2, "A"), p("a1"), img(), h(2, "B"), p("b1"));
+    let picPos = -1;
+    doc.forEach((n, pos) => {
+      if (n.type.name === "image") picPos = pos;
+    });
+    const start = stateOf(doc);
+    const beside = start.apply(start.tr.setSelection(SideCursor.at(doc, picPos, "right")));
+    expect(beside.selection.head).toBe(findSections(doc)[0].to);
+    // Folding A moves it out, to A's heading, as with the usual cursor.
+    const s = withCollapsed(beside, [sectionKeys(findSections(doc))[0]]);
+    expect(collapsed(s)).toEqual(["A"]);
+    expect(s.selection).toBeInstanceOf(TextSelection);
+    expect(s.selection.$head.parent.textContent).toBe("A");
+    // And landing there while A is folded opens A.
+    const back = s.apply(s.tr.setSelection(SideCursor.at(s.doc, picPos, "right")));
+    expect(collapsed(back)).toEqual([]);
+    // Its left side is in A just the same.
+    const c = collapse(start, "A");
+    expect(collapsed(c.apply(c.tr.setSelection(SideCursor.at(c.doc, picPos, "left"))))).toEqual([]);
   });
 
   it("the end of the note is the last heading when its section is collapsed", () => {

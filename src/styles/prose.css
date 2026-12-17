@@ -397,6 +397,32 @@
   outline-offset: 2px;
 }
 
+/* The cursor beside a table, picture, file or divider (see sideCursor.ts): as thin as the
+   usual cursor, and the same colour. */
+.note-page .side-cursor {
+  display: none;
+  position: absolute;
+  width: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: side-cursor-blink 1.2s steps(1, end) infinite;
+}
+
+.note-page .ProseMirror-focused + .side-cursor.shown {
+  display: block;
+}
+
+/* Meanwhile, no second cursor from the browser. */
+.note-page .prose.side-cursor-on {
+  caret-color: transparent;
+}
+
+@keyframes side-cursor-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 /* ---------------------------------------------------------------- tables */
 .note-page .prose .tableWrapper {
   overflow-x: auto;

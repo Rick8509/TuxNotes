@@ -322,13 +322,14 @@
 
   {#if updates.notice}
     {@const update = updates.notice}
+    <!-- Text on top with ✕ beside it, Get It below: in one row the text got squeezed (b33). -->
     <div class="update-card" role="status">
-      <CircleArrowUp size={18} />
       <div class="update-text">
         <strong>TuxNotes {update.latest} is out</strong>
         <span>You have {identity.version}.</span>
       </div>
       <button class="update-get" onclick={() => updates.openReleasePage().catch((e) => app.showError(`Couldn't open the browser: ${e}`))}>
+        <CircleArrowUp size={15} />
         Get It
       </button>
       <button class="update-close" title="Don't show again for this version" aria-label="Dismiss" onclick={() => updates.dismiss()}>
@@ -535,11 +536,13 @@
     outline: none;
   }
   .update-card {
-    display: flex;
-    align-items: center;
-    gap: 9px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
+    row-gap: 9px;
+    align-items: start;
     margin: 6px 10px 2px;
-    padding: 9px 8px 9px 11px;
+    padding: 10px 6px 11px 12px;
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--accent) 18%, var(--bg-sidebar));
     color: var(--text);
@@ -551,12 +554,8 @@
       translate: 0 6px;
     }
   }
-  .update-card > :global(svg) {
-    flex: none;
-    color: var(--accent-strong);
-  }
   .update-text {
-    flex: 1;
+    grid-area: 1 / 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -566,12 +565,18 @@
   .update-text strong {
     font-weight: 600;
     font-size: 12.5px;
+    /* In a narrow sidebar: "TuxNotes 0.4.0 / is out", not one word on the last line. */
+    text-wrap: balance;
   }
   .update-text span {
     color: var(--text-secondary);
   }
   .update-get {
-    flex: none;
+    grid-area: 2 / 1;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 4px 10px;
     border-radius: var(--radius-sm);
     background: var(--accent);
@@ -583,7 +588,8 @@
     background: var(--accent-strong);
   }
   .update-close {
-    flex: none;
+    grid-area: 1 / 2;
+    margin-top: -3px;
     display: grid;
     place-items: center;
     width: 22px;

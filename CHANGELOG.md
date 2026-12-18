@@ -4,6 +4,9 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+### Fixed
+- **The "new version is out" card** at the bottom of the sidebar squeezed its text into a narrow column, almost one word per line, because the text, **Get It** and **✕** shared one line. The text now sits on top with ✕ beside it, and **Get It** (with the arrow) below it, so it reads normally at any sidebar width.
+
 ## 0.3.0 - 2026-12-17
 
 ### Starting TuxNotes

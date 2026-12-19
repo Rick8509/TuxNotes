@@ -139,3 +139,32 @@ export function contentExtensions(options: { markdownFile?: boolean; pictureUrl?
     ...(md ? [MarkdownImage.configure({ pictureUrl: options.pictureUrl ?? null })] : [ImageNode, FileNode]),
   ];
 }
+
+type JSONNode = { attrs?: Record<string, unknown>; content?: unknown } & Record<string, unknown>;
+
+/**
+ * Table column widths are saved as a list, one width per column a cell spans. A note written
+ * outside TuxNotes may have a plain number instead: the editor ignores it, and dragging a
+ * column border then fails when it saves the new width, leaving the resize cursor stuck and
+ * the width unsaved. So when a note opens, such a width becomes a list (or no width, for a
+ * merged cell, where it can't tell which column it meant). Returns `doc` itself when there's
+ * nothing to fix.
+ */
+export function fixColumnWidths<T>(doc: T): T {
+  const visit = (node: JSONNode): JSONNode => {
+    let out = node;
+    const width = node.attrs?.colwidth;
+    if (width != null && !Array.isArray(width)) {
+      const span = node.attrs?.colspan ?? 1;
+      const fixed = typeof width === "number" && Number.isFinite(width) && width > 0 && span === 1 ? [width] : null;
+      out = { ...node, attrs: { ...node.attrs, colwidth: fixed } };
+    }
+    if (Array.isArray(node.content)) {
+      const kids = node.content as JSONNode[];
+      const content = kids.map((k) => (k && typeof k === "object" ? visit(k) : k));
+      if (content.some((k, i) => k !== kids[i])) out = { ...out, content };
+    }
+    return out;
+  };
+  return doc && typeof doc === "object" ? (visit(doc as JSONNode) as T) : doc;
+}

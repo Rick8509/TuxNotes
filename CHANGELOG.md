@@ -7,6 +7,7 @@ All notable changes to TuxNotes are listed here.
 ### Fixed
 - **The "new version is out" card** at the bottom of the sidebar squeezed its text into a narrow column, almost one word per line, because the text, **Get It** and **✕** shared one line. The text now sits on top with ✕ beside it, and **Get It** (with the arrow) below it, so it reads normally at any sidebar width.
 - **Tables wider than the note had no lines** between their rows and columns: only the header row's background showed. It happened to every table that scrolls sideways, in notes and in Markdown and Word files in the Files window. They now have their lines like any other table.
+- **Tables in notes written outside TuxNotes** could store column widths in a form TuxNotes didn't expect. The widths were ignored, and dragging a column border left the resize cursor on until you opened another note, without saving the new width. Such widths now work like any other.
 
 ## 0.3.0 - 2026-12-17
 

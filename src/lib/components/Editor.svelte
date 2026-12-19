@@ -11,7 +11,7 @@
   import { nodeForAttachment, parseImageWidth } from "../editor/attachmentNodes";
   import { NO_EDITS, outputMime, outputName, renderEdited, rotate, sniffMime } from "../imageEdit";
   import ImageEditor from "./ImageEditor.svelte";
-  import { contentExtensions } from "../editor/content";
+  import { contentExtensions, fixColumnWidths } from "../editor/content";
   import { ChecklistSort, checklistActions } from "../editor/checklist";
   import {
     Sections,
@@ -878,7 +878,7 @@
       linkForm = null;
       linkBubble = null;
       try {
-        doc = ed.schema.nodeFromJSON(json);
+        doc = ed.schema.nodeFromJSON(fixColumnWidths(json));
         doc.check();
       } catch (err) {
         console.warn("note content not supported by this version:", err);

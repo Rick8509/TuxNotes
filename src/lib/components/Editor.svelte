@@ -699,7 +699,7 @@
       items: [
         cur?.isLocked
           ? { label: "Remove Lock", action: () => app.removeLock(cur.id), disabled: !active }
-          : { label: "Lock Note…", action: () => cur && app.lockNote(cur.id), disabled: !active },
+          : { label: "Lock Note…", action: () => cur && app.lockNote(cur.id), disabled: !active || !app.canLock(cur.id) },
         ...(app.lock.unlocked ? [{ label: "Lock Now", action: () => app.lockNow() }] : []),
         { kind: "separator" },
         { label: cur?.isPinned ? "Unpin Note" : "Pin Note", action: () => cur && app.togglePin(cur.id), disabled: !active },

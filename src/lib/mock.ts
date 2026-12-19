@@ -253,6 +253,7 @@ const handlers: Record<string, (a: Args) => unknown> = {
   lock_note: ({ id }) => {
     const n = active(id);
     requireUnlocked();
+    if (!n.isLocked && isBlank(n.content)) fail("Empty notes can't be locked. Write something in the note first.");
     Object.assign(n, { isLocked: true, snippet: "", plain: "" });
     return summary(n);
   },

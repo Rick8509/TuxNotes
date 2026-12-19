@@ -152,7 +152,7 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
     },
     note()?.isLocked
       ? { id: "lock", title: "Remove Lock", keywords: ["unlock", "password"], icon: LockKeyholeOpen, available: active, run: () => app.removeLock(note()!.id) }
-      : { id: "lock", title: "Lock Note…", keywords: ["password", "protect", "encrypt", "private"], icon: Lock, available: active, run: () => app.lockNote(note()!.id) },
+      : { id: "lock", title: "Lock Note…", keywords: ["password", "protect", "encrypt", "private"], icon: Lock, available: () => active() && app.canLock(note()!.id), run: () => app.lockNote(note()!.id) },
     { id: "lock-now", title: "Lock Now", keywords: ["lock all", "hide locked"], icon: Lock, available: () => app.lock.unlocked, run: () => app.lockNow() },
     {
       id: "info",

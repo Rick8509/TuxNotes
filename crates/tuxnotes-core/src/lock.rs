@@ -166,6 +166,12 @@ impl Store {
                 |row| row.get(0),
             )?;
             let doc: Value = serde_json::from_str(&json)?;
+            // Nothing to protect, and an empty note is deleted when you leave it (b32).
+            if text::is_blank(&doc) {
+                return Err(Error::invalid(
+                    "Empty notes can't be locked. Write something in the note first.",
+                ));
+            }
             self.write_locked(key, id, &doc, false)?;
             self.scrub();
         }

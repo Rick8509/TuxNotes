@@ -1,6 +1,6 @@
 import { getSchema } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { contentExtensions, fixColumnWidths } from "./content";
+import { contentExtensions, fixColumnWidths, webPictureAddress } from "./content";
 
 const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const cell = (type: string, colwidth: unknown, colspan = 1) => ({ type, attrs: { align: null, colspan, rowspan: 1, colwidth }, content: [p("x")] });
@@ -35,5 +35,19 @@ describe("fixColumnWidths", () => {
     node.descendants((n) => { if (n.type.name.startsWith("table") && "colwidth" in n.attrs) widths.push(n.attrs.colwidth); });
     expect(widths).toEqual([[56], [56]]);
     expect(widths.every((w) => Array.isArray(w) && w.slice()[0] === 56)).toBe(true);
+  });
+});
+
+describe("webPictureAddress (b41)", () => {
+  it("gives the web address of a picture from the web", () => {
+    expect(webPictureAddress("https://example.com/a.png")).toBe("https://example.com/a.png");
+    expect(webPictureAddress("HTTP://example.com/a.png")).toBe("HTTP://example.com/a.png");
+    expect(webPictureAddress("  https://example.com/a.png ")).toBe("https://example.com/a.png");
+  });
+
+  it("gives nothing for pictures on this computer or anything that isn't a web address", () => {
+    for (const src of ["tux-icon.png", "../images/a.png", "/home/you/a.png", "file:///home/you/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA", "https://", "https://example.com/a b.png", ""]) {
+      expect(webPictureAddress(src), src).toBeNull();
+    }
   });
 });

@@ -4,6 +4,9 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+### Added
+- **Pictures from the web in Markdown files can be opened in your web browser.** Ctrl+click or middle-click the picture's chip, or right-click it for **Open in Browser** and **Copy Picture Address**. TuxNotes still never loads them itself, so websites can't see when you open the file.
+
 ### Fixed
 - **The "new version is out" card** at the bottom of the sidebar squeezed its text into a narrow column, almost one word per line, because the text, **Get It** and **✕** shared one line. The text now sits on top with ✕ beside it, and **Get It** (with the arrow) below it, so it reads normally at any sidebar width.
 - **Tables wider than the note had no lines** between their rows and columns: only the header row's background showed. It happened to every table that scrolls sideways, in notes and in Markdown and Word files in the Files window. They now have their lines like any other table.

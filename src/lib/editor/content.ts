@@ -34,11 +34,19 @@ const NoteLink = Link.extend({ inclusive: () => false });
 /** Where a Markdown file's picture loads from (`src` as written in the file), or null. */
 export type PictureUrl = (src: string) => Promise<string | null>;
 
+/** A picture's web address (http or https), or null for a picture on this computer. */
+export const webPictureAddress = (src: string): string | null => (/^https?:\/\/\S+$/i.test(src.trim()) ? src.trim() : null);
+
+/** The web address of the web picture chip at (or around) `target`, or null. */
+export const webPictureAt = (target: EventTarget | null): string | null =>
+  (target as Element | null)?.closest?.<HTMLElement>(".md-image[data-web-picture]")?.dataset.webPicture ?? null;
+
 /**
  * Images in Markdown files (the Files window's formatted view): kept exactly as written.
  * With `pictureUrl` (the Files window's page), the picture itself is shown; a picture that
  * can't be (from the web, missing, not a picture) is a small chip with its name, as
- * everywhere else.
+ * everywhere else. Pictures from the web are never loaded (the website would see the file
+ * being opened); their chip opens them in the web browser instead (b41, see MarkdownPage).
  */
 export const MarkdownImage = Node.create<{ pictureUrl: PictureUrl | null }>({
   name: "image",
@@ -60,6 +68,12 @@ export const MarkdownImage = Node.create<{ pictureUrl: PictureUrl | null }>({
       dom.className = "md-image";
       dom.title = src;
       dom.textContent = `🖼 ${alt || src.split("/").pop() || "image"}`;
+      const web = webPictureAddress(src);
+      if (web) {
+        dom.classList.add("web");
+        dom.dataset.webPicture = web;
+        dom.title = `${web}\nCtrl+click to open it in your web browser. Right-click for more.`;
+      }
       let gone = false;
       void pictureUrl(src).then((url) => {
         if (!url || gone) return;

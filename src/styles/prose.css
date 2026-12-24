@@ -233,7 +233,8 @@
 }
 
 /* Ctrl+click opens a link: while Ctrl is held, links show the pointing hand (links.ts, b21). */
-:root.ctrl-held .note-page .prose a[href] {
+:root.ctrl-held .note-page .prose a[href],
+:root.ctrl-held .note-page .prose .md-image.web {
   cursor: pointer;
 }
 

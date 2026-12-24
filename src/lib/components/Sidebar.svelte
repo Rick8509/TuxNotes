@@ -222,7 +222,6 @@
 
     {#snippet newFolderRow(depth: number)}
       <div class="tree-row" style:--depth={depth}>
-        <span class="twisty-space"></span>
         <div class="row editing">
           <FolderIcon size={16} />
           <input
@@ -251,8 +250,6 @@
           <button class="twisty" class:open={!collapsed} aria-label={collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`} onclick={() => ui.toggleFolder(folder.id)}>
             <ChevronRight size={13} />
           </button>
-        {:else}
-          <span class="twisty-space"></span>
         {/if}
         {#if renamingId === folder.id}
           <div class="row editing">
@@ -444,31 +441,33 @@
     flex: none;
     color: var(--accent);
   }
-  .row:hover:not(.editing) {
+  .row:hover:not(.editing),
+  .twisty:hover + .row:not(.editing) {
     background: var(--bg-hover);
   }
   .row.active {
     background: var(--sel-sidebar);
   }
-  /* Folder tree */
+  /* Folder tree. Every row's highlight starts at the same left edge as All Notes; only the
+     icon and name move right for subfolders, and the arrow sits inside the highlight (b42). */
   .tree-row {
     position: relative;
     display: flex;
     align-items: center;
-    padding-left: calc(var(--depth, 0) * 14px);
   }
   .tree-row .row {
     flex: 1;
     min-width: 0;
-    padding-left: 4px;
-  }
-  .twisty,
-  .twisty-space {
-    flex: none;
-    width: 16px;
-    height: 24px;
+    padding-left: calc(var(--depth, 0) * 14px + 16px);
   }
   .twisty {
+    position: absolute;
+    left: calc(var(--depth, 0) * 14px);
+    top: 50%;
+    z-index: 1;
+    width: 16px;
+    height: 24px;
+    margin-top: -12px;
     display: grid;
     place-items: center;
     border-radius: 4px;
@@ -484,14 +483,14 @@
     transform: rotate(90deg);
   }
   .row.plain {
-    padding-left: 20px;
+    padding-left: 16px;
   }
-  /* Where a dragged folder will land between rows. */
+  /* Where a dragged folder will land between rows: starts just before the folder's icon. */
   .tree-row.drop-before::before,
   .tree-row.drop-after::after {
     content: "";
     position: absolute;
-    left: calc(var(--depth, 0) * 14px + 18px);
+    left: calc(var(--depth, 0) * 14px + 14px);
     right: 4px;
     height: 2px;
     border-radius: 1px;

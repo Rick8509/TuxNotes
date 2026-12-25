@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { ChevronRight, CircleArrowUp, Folder as FolderIcon, FolderPlus, NotebookText, PanelLeftClose, Settings, Trash2, X } from "@lucide/svelte";
+  import { ChevronRight, CircleArrowUp, FileCode, Folder as FolderIcon, FolderPlus, NotebookText, PanelLeftClose, Settings, Trash2, X } from "@lucide/svelte";
   import { FOLDER_DRAG_TYPE, NOTE_DRAG_TYPE } from "../dnd";
   import { childrenOf, dropPlacement, totalNoteCount, visibleRows, type DropZone } from "../folders";
   import { app } from "../stores/app.svelte";
   import { ui } from "../stores/ui.svelte";
+  import { filesWindow } from "../stores/filesWindow.svelte";
   import type { Folder, NoteFilter } from "../types";
   import { sameFilter } from "../types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -28,6 +29,12 @@
   function open(filter: NoteFilter) {
     ui.closeOverlay();
     void app.setFilter(filter);
+  }
+
+  /** The Open Files row: bring the Files window to the front (b38). */
+  function showFiles() {
+    ui.closeOverlay();
+    filesWindow.show().catch((e) => app.showError(e));
   }
 
   // ------------------------------------------------ drag notes onto folders
@@ -222,7 +229,6 @@
 
     {#snippet newFolderRow(depth: number)}
       <div class="tree-row" style:--depth={depth}>
-        <span class="twisty-space"></span>
         <div class="row editing">
           <FolderIcon size={16} />
           <input
@@ -251,8 +257,6 @@
           <button class="twisty" class:open={!collapsed} aria-label={collapsed ? `Expand ${folder.name}` : `Collapse ${folder.name}`} onclick={() => ui.toggleFolder(folder.id)}>
             <ChevronRight size={13} />
           </button>
-        {:else}
-          <span class="twisty-space"></span>
         {/if}
         {#if renamingId === folder.id}
           <div class="row editing">
@@ -318,17 +322,28 @@
         <span class="count">{app.trashCount}</span>
       </button>
     {/if}
+
+    <!-- While the Files window is open: a way back to it from here (b38). -->
+    {#if filesWindow.tabs !== null}
+      <div class="section">Files</div>
+      <button class="row plain open-files" onclick={showFiles} title="Show the Files window">
+        <FileCode size={16} />
+        <span class="name">Open Files</span>
+        <span class="count">{filesWindow.tabs}</span>
+      </button>
+    {/if}
   </nav>
 
   {#if updates.notice}
     {@const update = updates.notice}
+    <!-- Text on top with ✕ beside it, Get It below: in one row the text got squeezed (b33). -->
     <div class="update-card" role="status">
-      <CircleArrowUp size={18} />
       <div class="update-text">
         <strong>TuxNotes {update.latest} is out</strong>
         <span>You have {identity.version}.</span>
       </div>
       <button class="update-get" onclick={() => updates.openReleasePage().catch((e) => app.showError(`Couldn't open the browser: ${e}`))}>
+        <CircleArrowUp size={15} />
         Get It
       </button>
       <button class="update-close" title="Don't show again for this version" aria-label="Dismiss" onclick={() => updates.dismiss()}>
@@ -443,31 +458,33 @@
     flex: none;
     color: var(--accent);
   }
-  .row:hover:not(.editing) {
+  .row:hover:not(.editing),
+  .twisty:hover + .row:not(.editing) {
     background: var(--bg-hover);
   }
   .row.active {
     background: var(--sel-sidebar);
   }
-  /* Folder tree */
+  /* Folder tree. Every row's highlight starts at the same left edge as All Notes; only the
+     icon and name move right for subfolders, and the arrow sits inside the highlight (b42). */
   .tree-row {
     position: relative;
     display: flex;
     align-items: center;
-    padding-left: calc(var(--depth, 0) * 14px);
   }
   .tree-row .row {
     flex: 1;
     min-width: 0;
-    padding-left: 4px;
-  }
-  .twisty,
-  .twisty-space {
-    flex: none;
-    width: 16px;
-    height: 24px;
+    padding-left: calc(var(--depth, 0) * 14px + 16px);
   }
   .twisty {
+    position: absolute;
+    left: calc(var(--depth, 0) * 14px);
+    top: 50%;
+    z-index: 1;
+    width: 16px;
+    height: 24px;
+    margin-top: -12px;
     display: grid;
     place-items: center;
     border-radius: 4px;
@@ -483,14 +500,14 @@
     transform: rotate(90deg);
   }
   .row.plain {
-    padding-left: 20px;
+    padding-left: 16px;
   }
-  /* Where a dragged folder will land between rows. */
+  /* Where a dragged folder will land between rows: starts just before the folder's icon. */
   .tree-row.drop-before::before,
   .tree-row.drop-after::after {
     content: "";
     position: absolute;
-    left: calc(var(--depth, 0) * 14px + 18px);
+    left: calc(var(--depth, 0) * 14px + 14px);
     right: 4px;
     height: 2px;
     border-radius: 1px;
@@ -535,11 +552,13 @@
     outline: none;
   }
   .update-card {
-    display: flex;
-    align-items: center;
-    gap: 9px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
+    row-gap: 9px;
+    align-items: start;
     margin: 6px 10px 2px;
-    padding: 9px 8px 9px 11px;
+    padding: 10px 6px 11px 12px;
     border-radius: var(--radius-md);
     background: color-mix(in srgb, var(--accent) 18%, var(--bg-sidebar));
     color: var(--text);
@@ -551,12 +570,8 @@
       translate: 0 6px;
     }
   }
-  .update-card > :global(svg) {
-    flex: none;
-    color: var(--accent-strong);
-  }
   .update-text {
-    flex: 1;
+    grid-area: 1 / 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -566,12 +581,18 @@
   .update-text strong {
     font-weight: 600;
     font-size: 12.5px;
+    /* In a narrow sidebar: "TuxNotes 0.4.0 / is out", not one word on the last line. */
+    text-wrap: balance;
   }
   .update-text span {
     color: var(--text-secondary);
   }
   .update-get {
-    flex: none;
+    grid-area: 2 / 1;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 4px 10px;
     border-radius: var(--radius-sm);
     background: var(--accent);
@@ -583,7 +604,8 @@
     background: var(--accent-strong);
   }
   .update-close {
-    flex: none;
+    grid-area: 1 / 2;
+    margin-top: -3px;
     display: grid;
     place-items: center;
     width: 22px;

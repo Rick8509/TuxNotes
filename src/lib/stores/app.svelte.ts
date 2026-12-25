@@ -546,7 +546,20 @@ class AppState {
     if (note && this.current?.id === id) this.current = note;
   }
 
+  /** Empty notes can't be locked (b32): there's nothing to protect, and an empty note is
+   *  deleted when you leave it. Only the open note can be empty: others were deleted when
+   *  you left them. (A locked note emptied later stays locked: TuxNotes never looks inside
+   *  locked notes to tidy up.) */
+  canLock(id: string): boolean {
+    const shown = this.readEditor?.();
+    return !(this.current?.id === id && shown?.id === id && isBlank(shown.content));
+  }
+
   async lockNote(id: string) {
+    if (!this.canLock(id)) {
+      this.showInfo("Empty notes can't be locked. Write something in the note first.");
+      return;
+    }
     await this.flush();
     if (!(await this.ensureUnlocked())) return;
     const summary = await this.guard(() => api.lockNote(id));

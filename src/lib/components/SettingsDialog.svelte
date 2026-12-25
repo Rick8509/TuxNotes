@@ -449,7 +449,6 @@
             <code>{info?.configDir ?? "…"}</code>
           </div>
         </div>
-        <p class="footnote">Made with Tauri, Svelte and TipTap.</p>
       {/if}
     </div>
   </div>

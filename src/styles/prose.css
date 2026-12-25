@@ -233,7 +233,8 @@
 }
 
 /* Ctrl+click opens a link: while Ctrl is held, links show the pointing hand (links.ts, b21). */
-:root.ctrl-held .note-page .prose a[href] {
+:root.ctrl-held .note-page .prose a[href],
+:root.ctrl-held .note-page .prose .md-image.web {
   cursor: pointer;
 }
 
@@ -429,8 +430,15 @@
   margin: 0.6em 0;
 }
 
+/* Separate, not shared ("collapsed"), borders: WebKitGTK doesn't draw shared borders of
+   positioned cells (needed for the resize handle and the cell selection) in a table that
+   scrolls sideways (b37). So each cell draws its right and bottom line, and the table the
+   top and left edge. */
 .note-page .prose table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--separator-strong);
+  border-left: 1px solid var(--separator-strong);
   table-layout: fixed;
   width: 100%;
   margin: 0.6em 0;
@@ -447,7 +455,8 @@
   box-sizing: border-box;
   min-width: 60px;
   padding: 6px 10px;
-  border: 1px solid var(--separator-strong);
+  border: solid var(--separator-strong);
+  border-width: 0 1px 1px 0;
   vertical-align: top;
   text-align: left;
 }

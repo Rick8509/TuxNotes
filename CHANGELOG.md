@@ -4,6 +4,18 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-25
+
+### Added
+- **Pictures from the web in Markdown files can be opened in your web browser.** Ctrl+click or middle-click the picture's chip, or right-click it for **Open in Browser** and **Copy Picture Address**. TuxNotes still never loads them itself, so websites can't see when you open the file.
+- **Switch between your notes and the Files window.** The Files window has a **Notes** button at the left of its title bar that brings your notes to the front, also when TuxNotes was started by opening a file. While the Files window is open, the sidebar shows **Open Files** under **Files**, with how many files are open; click it to bring the Files window to the front. The command palette has **Show Files Window** too.
+
+### Fixed
+- **The "new version is out" card** at the bottom of the sidebar squeezed its text into a narrow column, almost one word per line, because the text, **Get It** and **✕** shared one line. The text now sits on top with ✕ beside it, and **Get It** (with the arrow) below it, so it reads normally at any sidebar width.
+- **Tables wider than the note had no lines** between their rows and columns: only the header row's background showed. It happened to every table that scrolls sideways, in notes and in Markdown and Word files in the Files window. They now have their lines like any other table.
+- **Tables in notes written outside TuxNotes** could store column widths in a form TuxNotes didn't expect. The widths were ignored, and dragging a column border left the resize cursor on until you opened another note, without saving the new width. Such widths now work like any other.
+- **Empty notes can't be locked.** **Lock Note…** is greyed out until the note has something in it: there's nothing to protect, and an empty note is deleted when you leave it. A locked note that you empty later stays as it is, because TuxNotes never looks inside locked notes to tidy up.
+
 ## 0.3.0 - 2026-12-17
 
 ### Starting TuxNotes

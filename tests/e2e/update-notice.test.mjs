@@ -23,9 +23,9 @@ const checks = () => page.evaluate(() => globalThis.__updateChecks ?? 0);
 const openSettings = async () => { await page.click('button[aria-label="Settings"]'); await sleep(300); };
 const closeSettings = async () => { await page.keyboard.press("Escape"); await sleep(200); };
 const clickButton = (text, scope = ".window") => page.evaluate(({ text, scope }) => [...document.querySelectorAll(`${scope} button`)].find((b) => b.textContent.trim() === text)?.click(), { text, scope });
-const start = async (setup) => {
+const start = async (setup, arg) => {
   await page.goto(BASE + "/icon.png");
-  await page.evaluate(setup);
+  await page.evaluate(setup, arg);
   await page.goto(BASE + "/", { waitUntil: "load" }); await sleep(700);
 };
 
@@ -80,6 +80,35 @@ await page.evaluate(() => localStorage.setItem("tuxnotes-mock-latest", "offline"
 await openSettings(); await clickButton("Check Now"); await sleep(300);
 check("offline: a clear message", (await status()) === "Couldn't reach GitHub. Are you online?", await status());
 await closeSettings();
+
+// Layout (b33): text on top with ✕ beside it, Get It below, nothing squeezed or sticking out.
+// In one row (icon, text, Get It, ✕) the text got about 55 px and broke almost word by word.
+const layout = () => page.evaluate(() => {
+  const c = document.querySelector(".update-card");
+  if (!c) return null;
+  const r = (el) => el.getBoundingClientRect();
+  const title = c.querySelector(".update-text strong");
+  const [card, text, get, close] = [r(c), r(c.querySelector(".update-text")), r(c.querySelector(".update-get")), r(c.querySelector(".update-close"))];
+  const inside = [text, get, close].every((x) => x.left >= card.left - 0.5 && x.right <= card.right + 0.5 && x.bottom <= card.bottom + 0.5);
+  return {
+    titleLines: Math.round(r(title).height / parseFloat(getComputedStyle(title).lineHeight)),
+    getBelow: get.top >= text.bottom - 0.5,
+    getOneLine: get.height < 30,
+    closeBeside: close.left >= text.right - 0.5 && close.top < text.bottom,
+    inside,
+  };
+});
+for (const [width, maxLines] of [[220, 1], [170, 2], [360, 1]]) {
+  await start((w) => {
+    localStorage.clear();
+    localStorage.setItem("tuxnotes-ui-v1", JSON.stringify({ sidebarWidth: w }));
+    const info = { current: "0.3.0", latest: "0.4.0", newer: true, url: "https://github.com/Rick8509/TuxNotes/releases/tag/v0.4.0" };
+    localStorage.setItem("tuxnotes-update-v1", JSON.stringify({ lastCheck: Date.now(), info, dismissed: null }));
+  }, width);
+  const l = await layout();
+  check(`sidebar ${width} px: title on at most ${maxLines} line(s), ✕ beside it, Get It below on one line, all inside the card`,
+    !!l && l.titleLines <= maxLines && l.closeBeside && l.getBelow && l.getOneLine && l.inside, JSON.stringify(l));
+}
 
 // Background: about 10 seconds after start, once a day, and only when switched on
 await start(() => { localStorage.clear(); localStorage.setItem("tuxnotes-mock-latest", "0.2.0"); });

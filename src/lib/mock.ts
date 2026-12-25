@@ -253,6 +253,7 @@ const handlers: Record<string, (a: Args) => unknown> = {
   lock_note: ({ id }) => {
     const n = active(id);
     requireUnlocked();
+    if (!n.isLocked && isBlank(n.content)) fail("Empty notes can't be locked. Write something in the note first.");
     Object.assign(n, { isLocked: true, snippet: "", plain: "" });
     return summary(n);
   },
@@ -425,6 +426,27 @@ function seedMockFiles() {
     /* no seed */
   }
 }
+// Switching between the windows (b38). The Files page keeps how many files it has open in
+// localStorage "tuxnotes-mock-files-window" (removed when the page closes); the notes page
+// hears changes through the "storage" event, like the app's "files-window" event. What
+// would come to the front is recorded in window.__focusedWindows ("notes" or "files").
+const FILES_WINDOW_KEY = "tuxnotes-mock-files-window";
+let filesWindowWatched = false;
+function mockFilesWindowTabs(): number | null {
+  const raw = localStorage.getItem(FILES_WINDOW_KEY);
+  return raw === null ? null : Number(raw);
+}
+export function mockOnFilesWindow(listener: (tabs: number | null) => void): Promise<() => void> {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === FILES_WINDOW_KEY || e.key === null) listener(mockFilesWindowTabs());
+  };
+  window.addEventListener("storage", onStorage);
+  return Promise.resolve(() => window.removeEventListener("storage", onStorage));
+}
+function mockFocused(name: "notes" | "files") {
+  const g = globalThis as { __focusedWindows?: string[] };
+  (g.__focusedWindows ??= []).push(name);
+}
 function mockTextFile(id: string) {
   const f = mockFiles.get(id) ?? fail("That file isn't open.");
   if (!f.exists) fail(`Couldn't open “${f.name}”: it no longer exists`);
@@ -530,6 +552,16 @@ Object.assign(handlers, {
     mockQueueFile("/home/you/Documents/example.py", 'def greet(name):\n    print(f"Hello, {name}!")\n\ngreet("TuxNotes")\n');
     return 1;
   },
+  set_files_window_tabs: ({ count }: Args) => {
+    if (!filesWindowWatched) {
+      filesWindowWatched = true;
+      window.addEventListener("pagehide", () => localStorage.removeItem(FILES_WINDOW_KEY));
+    }
+    localStorage.setItem(FILES_WINDOW_KEY, String(count));
+  },
+  files_window_tabs: () => mockFilesWindowTabs(),
+  focus_notes_window: () => mockFocused("notes"),
+  focus_files_window: () => mockFocused("files"),
   // The "latest release": localStorage "tuxnotes-mock-latest" ("0.1.0" by default; "offline" fails).
   check_for_update: () => {
     const g = globalThis as { __updateChecks?: number };

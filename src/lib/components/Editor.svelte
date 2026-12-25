@@ -11,7 +11,7 @@
   import { nodeForAttachment, parseImageWidth } from "../editor/attachmentNodes";
   import { NO_EDITS, outputMime, outputName, renderEdited, rotate, sniffMime } from "../imageEdit";
   import ImageEditor from "./ImageEditor.svelte";
-  import { contentExtensions } from "../editor/content";
+  import { contentExtensions, fixColumnWidths } from "../editor/content";
   import { ChecklistSort, checklistActions } from "../editor/checklist";
   import {
     Sections,
@@ -699,7 +699,7 @@
       items: [
         cur?.isLocked
           ? { label: "Remove Lock", action: () => app.removeLock(cur.id), disabled: !active }
-          : { label: "Lock Note…", action: () => cur && app.lockNote(cur.id), disabled: !active },
+          : { label: "Lock Note…", action: () => cur && app.lockNote(cur.id), disabled: !active || !app.canLock(cur.id) },
         ...(app.lock.unlocked ? [{ label: "Lock Now", action: () => app.lockNow() }] : []),
         { kind: "separator" },
         { label: cur?.isPinned ? "Unpin Note" : "Pin Note", action: () => cur && app.togglePin(cur.id), disabled: !active },
@@ -878,7 +878,7 @@
       linkForm = null;
       linkBubble = null;
       try {
-        doc = ed.schema.nodeFromJSON(json);
+        doc = ed.schema.nodeFromJSON(fixColumnWidths(json));
         doc.check();
       } catch (err) {
         console.warn("note content not supported by this version:", err);

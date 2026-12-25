@@ -168,6 +168,42 @@ fn locking_needs_a_password_and_an_unlocked_session() {
 }
 
 #[test]
+fn empty_notes_cant_be_locked() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_lock_password_with("hunter22", "", FAST).unwrap();
+    let empty = s.create_note(None).unwrap();
+    s.update_note_content(&empty.id, &json!({ "type": "doc", "content": [{ "type": "paragraph" }, { "type": "heading", "attrs": { "level": 2 } }] }))
+        .unwrap();
+    assert!(
+        matches!(s.lock_note(&empty.id), Err(Error::InvalidInput(m)) if m.contains("Empty notes can't be locked"))
+    );
+    assert!(!s.get_note_summary(&empty.id).unwrap().is_locked);
+    assert_eq!(s.lock_status().unwrap().locked_notes, 0);
+
+    // Anything at all in it counts: a divider is enough.
+    let divider = s.create_note(None).unwrap();
+    s.update_note_content(
+        &divider.id,
+        &json!({ "type": "doc", "content": [{ "type": "horizontalRule" }] }),
+    )
+    .unwrap();
+    assert!(s.lock_note(&divider.id).unwrap().is_locked);
+
+    // A locked note that's emptied later stays locked: TuxNotes never looks inside locked
+    // notes to tidy up, so it isn't deleted either.
+    let (mut s, id) = store_with_locked_note();
+    s.update_note_content(
+        &id,
+        &json!({ "type": "doc", "content": [{ "type": "paragraph" }] }),
+    )
+    .unwrap();
+    assert!(!s.discard_note_if_blank(&id).unwrap());
+    s.lock_notes();
+    assert_eq!(s.discard_blank_notes().unwrap(), 0);
+    assert!(s.get_note_summary(&id).unwrap().is_locked);
+}
+
+#[test]
 fn passwords_and_hints_are_checked() {
     let mut s = Store::open_in_memory().unwrap();
     assert!(

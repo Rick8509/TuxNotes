@@ -90,6 +90,7 @@ pub fn run() {
         .on_window_event(files::on_window_event)
         .setup(move |app| {
             app.manage(files::OpenFiles::default());
+            app.manage(files::FilesWindowTabs::default());
             if started_for_files {
                 files::open_paths(app.handle(), startup_files.clone(), None);
             }
@@ -187,6 +188,10 @@ pub fn run() {
             commands::pick_backup_folder,
             commands::app_info,
             files::take_pending_files,
+            files::set_files_window_tabs,
+            files::files_window_tabs,
+            files::focus_notes_window,
+            files::focus_files_window,
             files::read_text_file,
             files::read_word_file,
             files::open_file_dialog,

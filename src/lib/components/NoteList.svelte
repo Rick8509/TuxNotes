@@ -131,7 +131,7 @@
           { label: note.isPinned ? "Unpin Note" : "Pin Note", action: () => app.togglePin(note.id) },
           note.isLocked
             ? { label: "Remove Lock", action: () => app.removeLock(note.id) }
-            : { label: "Lock Note…", action: () => app.lockNote(note.id) },
+            : { label: "Lock Note…", action: () => app.lockNote(note.id), disabled: !app.canLock(note.id) },
           { label: "Duplicate", action: () => app.duplicateNote(note.id), disabled: note.isLocked },
           { kind: "separator" },
           { kind: "heading", label: "Move to" },

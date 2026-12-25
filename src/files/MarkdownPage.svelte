@@ -4,7 +4,8 @@
   import { onMount } from "svelte";
   import { Editor } from "@tiptap/core";
   import { api, errorText, isTauri } from "../lib/api";
-  import { contentExtensions } from "../lib/editor/content";
+  import ContextMenu, { type MenuItem } from "../lib/components/ContextMenu.svelte";
+  import { contentExtensions, webPictureAt } from "../lib/editor/content";
   import { SpellRecheck, recheckSpelling } from "../lib/editor/spellRecheck";
   import { isOpenableUrl, linkClick } from "../lib/links";
   import { prefs } from "../lib/stores/prefs.svelte";
@@ -28,6 +29,50 @@
     if (!isOpenableUrl(href)) return;
     if (isTauri) api.openLink(href).catch((e) => onerror?.(`Couldn't open the link: ${errorText(e)}`));
     else window.open(href, "_blank", "noopener");
+  }
+
+  // Pictures from the web aren't loaded (the website would see the file being opened); their
+  // chip opens them in the web browser instead, as links do (b41).
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  /** Ctrl+click or a middle-click on a web picture's chip: open it in the web browser. */
+  function webPictureClick(event: MouseEvent): boolean {
+    const address = webPictureAt(event.target);
+    if (!address || !(event.ctrlKey || event.metaKey || event.button === 1)) return false;
+    event.preventDefault();
+    openInBrowser(address);
+    return true;
+  }
+
+  /** The middle button pressed or let go over a web picture's chip: nothing else happens. */
+  function middleOnWebPicture(event: MouseEvent): boolean {
+    if (event.button !== 1 || !webPictureAt(event.target)) return false;
+    event.preventDefault();
+    return true;
+  }
+
+  /** Right-click on a web picture's chip: Open in Browser, Copy Picture Address. */
+  function webPictureMenu(event: MouseEvent): boolean {
+    const address = webPictureAt(event.target);
+    if (!address) return false;
+    event.preventDefault();
+    menu = {
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { label: "Open in Browser", action: () => openInBrowser(address) },
+        { label: "Copy Picture Address", action: () => void copyAddress(address) },
+      ],
+    };
+    return true;
+  }
+
+  async function copyAddress(address: string) {
+    try {
+      await navigator.clipboard.writeText(address);
+    } catch (e) {
+      onerror?.(`Couldn't copy: ${errorText(e)}`);
+    }
   }
 
   let element: HTMLDivElement;
@@ -66,8 +111,13 @@
           "aria-label": "Formatted Markdown",
         },
         handleDOMEvents: {
-          click: (_view, event) => linkClick(event, openInBrowser),
-          auxclick: (_view, event) => linkClick(event, openInBrowser),
+          click: (_view, event) => webPictureClick(event) || linkClick(event, openInBrowser),
+          auxclick: (_view, event) => webPictureClick(event) || linkClick(event, openInBrowser),
+          // No pasting or scrolling with the middle button over a web picture (it opens it).
+          // Linux pastes on the button's release unless that's stopped too.
+          mousedown: (_view, event) => middleOnWebPicture(event),
+          mouseup: (_view, event) => middleOnWebPicture(event),
+          contextmenu: (_view, event) => webPictureMenu(event),
         },
       },
       onUpdate: () => {
@@ -106,6 +156,17 @@
     <div bind:this={element}></div>
   </div>
 </div>
+{#if menu}
+  <ContextMenu
+    x={menu.x}
+    y={menu.y}
+    items={menu.items}
+    onclose={() => {
+      menu = null;
+      editor?.view.focus();
+    }}
+  />
+{/if}
 
 <style>
   .md-scroll {

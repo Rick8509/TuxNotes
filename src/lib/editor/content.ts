@@ -34,11 +34,19 @@ const NoteLink = Link.extend({ inclusive: () => false });
 /** Where a Markdown file's picture loads from (`src` as written in the file), or null. */
 export type PictureUrl = (src: string) => Promise<string | null>;
 
+/** A picture's web address (http or https), or null for a picture on this computer. */
+export const webPictureAddress = (src: string): string | null => (/^https?:\/\/\S+$/i.test(src.trim()) ? src.trim() : null);
+
+/** The web address of the web picture chip at (or around) `target`, or null. */
+export const webPictureAt = (target: EventTarget | null): string | null =>
+  (target as Element | null)?.closest?.<HTMLElement>(".md-image[data-web-picture]")?.dataset.webPicture ?? null;
+
 /**
  * Images in Markdown files (the Files window's formatted view): kept exactly as written.
  * With `pictureUrl` (the Files window's page), the picture itself is shown; a picture that
  * can't be (from the web, missing, not a picture) is a small chip with its name, as
- * everywhere else.
+ * everywhere else. Pictures from the web are never loaded (the website would see the file
+ * being opened); their chip opens them in the web browser instead (b41, see MarkdownPage).
  */
 export const MarkdownImage = Node.create<{ pictureUrl: PictureUrl | null }>({
   name: "image",
@@ -60,6 +68,12 @@ export const MarkdownImage = Node.create<{ pictureUrl: PictureUrl | null }>({
       dom.className = "md-image";
       dom.title = src;
       dom.textContent = `🖼 ${alt || src.split("/").pop() || "image"}`;
+      const web = webPictureAddress(src);
+      if (web) {
+        dom.classList.add("web");
+        dom.dataset.webPicture = web;
+        dom.title = `${web}\nCtrl+click to open it in your web browser. Right-click for more.`;
+      }
       let gone = false;
       void pictureUrl(src).then((url) => {
         if (!url || gone) return;
@@ -138,4 +152,33 @@ export function contentExtensions(options: { markdownFile?: boolean; pictureUrl?
     TableKit.configure({ table: { resizable: true, cellMinWidth: 60 } }),
     ...(md ? [MarkdownImage.configure({ pictureUrl: options.pictureUrl ?? null })] : [ImageNode, FileNode]),
   ];
+}
+
+type JSONNode = { attrs?: Record<string, unknown>; content?: unknown } & Record<string, unknown>;
+
+/**
+ * Table column widths are saved as a list, one width per column a cell spans. A note written
+ * outside TuxNotes may have a plain number instead: the editor ignores it, and dragging a
+ * column border then fails when it saves the new width, leaving the resize cursor stuck and
+ * the width unsaved. So when a note opens, such a width becomes a list (or no width, for a
+ * merged cell, where it can't tell which column it meant). Returns `doc` itself when there's
+ * nothing to fix.
+ */
+export function fixColumnWidths<T>(doc: T): T {
+  const visit = (node: JSONNode): JSONNode => {
+    let out = node;
+    const width = node.attrs?.colwidth;
+    if (width != null && !Array.isArray(width)) {
+      const span = node.attrs?.colspan ?? 1;
+      const fixed = typeof width === "number" && Number.isFinite(width) && width > 0 && span === 1 ? [width] : null;
+      out = { ...node, attrs: { ...node.attrs, colwidth: fixed } };
+    }
+    if (Array.isArray(node.content)) {
+      const kids = node.content as JSONNode[];
+      const content = kids.map((k) => (k && typeof k === "object" ? visit(k) : k));
+      if (content.some((k, i) => k !== kids[i])) out = { ...out, content };
+    }
+    return out;
+  };
+  return doc && typeof doc === "object" ? (visit(doc as JSONNode) as T) : doc;
 }

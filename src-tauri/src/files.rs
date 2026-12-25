@@ -552,6 +552,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             open_paths(app, files, None);
         }
         WindowEvent::Destroyed => {
+            announce_files_window(app, None);
             if let Some(main) = app.get_webview_window("main")
                 && !main.is_visible().unwrap_or(true)
             {
@@ -560,6 +561,50 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             }
         }
         _ => {}
+    }
+}
+
+// ------------------------------------------------- switching between the windows (b38)
+
+/// How many files the Files window has open, or `None` while it isn't open. The notes
+/// window shows an "Open Files" row while it is (app state).
+#[derive(Default)]
+pub struct FilesWindowTabs(Mutex<Option<usize>>);
+
+/// Remember and tell the notes window ("files-window": the count, or null when closed).
+fn announce_files_window(app: &AppHandle, tabs: Option<usize>) {
+    if let Some(state) = app.try_state::<FilesWindowTabs>() {
+        *state.0.lock().unwrap_or_else(|e| e.into_inner()) = tabs;
+    }
+    let _ = app.emit("files-window", tabs);
+}
+
+/// The Files window says how many files it has open (when it starts and on every change).
+#[tauri::command]
+pub fn set_files_window_tabs(app: AppHandle, window: Window, count: usize) {
+    if window.label() == FILES_WINDOW {
+        announce_files_window(&app, Some(count));
+    }
+}
+
+/// For the notes window when it starts: the Files window's open files, or null.
+#[tauri::command]
+pub fn files_window_tabs(state: tauri::State<'_, FilesWindowTabs>) -> Option<usize> {
+    *state.0.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The Files window's Notes button: show the notes window (also when TuxNotes was started
+/// for a file and it was never shown) and bring it to the front.
+#[tauri::command]
+pub fn focus_notes_window(app: AppHandle) {
+    show_notes_window(&app, None);
+}
+
+/// The notes window's Open Files row: bring the Files window to the front (if it's open).
+#[tauri::command]
+pub fn focus_files_window(app: AppHandle) {
+    if let Some(window) = app.get_webview_window(FILES_WINDOW) {
+        crate::instance::bring_to_front(&window, None);
     }
 }
 

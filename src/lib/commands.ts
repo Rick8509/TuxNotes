@@ -42,6 +42,7 @@ import { api, isTauri } from "./api";
 import type { Matchable } from "./editor/slashCommands";
 import { exportMarkdown, exportPdf, importMarkdown, printNote } from "./importExport";
 import { app } from "./stores/app.svelte";
+import { filesWindow } from "./stores/filesWindow.svelte";
 import { prefs } from "./stores/prefs.svelte";
 import { ui } from "./stores/ui.svelte";
 import { updates } from "./stores/updates.svelte";
@@ -152,7 +153,7 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
     },
     note()?.isLocked
       ? { id: "lock", title: "Remove Lock", keywords: ["unlock", "password"], icon: LockKeyholeOpen, available: active, run: () => app.removeLock(note()!.id) }
-      : { id: "lock", title: "Lock Note…", keywords: ["password", "protect", "encrypt", "private"], icon: Lock, available: active, run: () => app.lockNote(note()!.id) },
+      : { id: "lock", title: "Lock Note…", keywords: ["password", "protect", "encrypt", "private"], icon: Lock, available: () => active() && app.canLock(note()!.id), run: () => app.lockNote(note()!.id) },
     { id: "lock-now", title: "Lock Now", keywords: ["lock all", "hide locked"], icon: Lock, available: () => app.lock.unlocked, run: () => app.lockNow() },
     {
       id: "info",
@@ -217,6 +218,14 @@ export function paletteCommands(ctx: PaletteContext): PaletteCommand[] {
       icon: FileCode,
       hint: "Ctrl+O",
       run: () => api.openFileDialog().catch((e) => app.showError(e)),
+    },
+    {
+      id: "show-files-window",
+      title: "Show Files Window",
+      keywords: ["open files", "switch", "go to", "text", "code"],
+      icon: FileCode,
+      available: () => filesWindow.tabs !== null,
+      run: () => filesWindow.show().catch((e) => app.showError(e)),
     },
 
     // Places

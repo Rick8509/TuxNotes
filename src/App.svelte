@@ -12,6 +12,7 @@
   import { identity } from "./lib/stores/identity.svelte";
   import { spelling } from "./lib/stores/spelling.svelte";
   import { updates } from "./lib/stores/updates.svelte";
+  import { filesWindow } from "./lib/stores/filesWindow.svelte";
   import Editor from "./lib/components/Editor.svelte";
   import NoteList from "./lib/components/NoteList.svelte";
   import NoteInfoDialog from "./lib/components/NoteInfoDialog.svelte";
@@ -45,6 +46,8 @@
     identity.load();
     // "A new version is out" (Settings → General → Updates).
     updates.start();
+    // The sidebar's Open Files row, while the Files window is open (b38).
+    filesWindow.watch();
     void app.init(prefs.reopenLastNote ? loadPlace() : null);
     const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
 

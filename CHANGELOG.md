@@ -4,6 +4,8 @@ All notable changes to TuxNotes are listed here.
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-25
+
 ### Added
 - **Pictures from the web in Markdown files can be opened in your web browser.** Ctrl+click or middle-click the picture's chip, or right-click it for **Open in Browser** and **Copy Picture Address**. TuxNotes still never loads them itself, so websites can't see when you open the file.
 - **Switch between your notes and the Files window.** The Files window has a **Notes** button at the left of its title bar that brings your notes to the front, also when TuxNotes was started by opening a file. While the Files window is open, the sidebar shows **Open Files** under **Files**, with how many files are open; click it to bring the Files window to the front. The command palette has **Show Files Window** too.

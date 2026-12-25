@@ -4,7 +4,7 @@
   import { onMount, untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
-  import { ChevronDown, CircleAlert, FileCode, FileSpreadsheet, FileText, FolderOpen, Lock, TriangleAlert, WrapText, X } from "@lucide/svelte";
+  import { ChevronDown, CircleAlert, FileCode, FileSpreadsheet, FileText, FolderOpen, Lock, NotebookText, TriangleAlert, WrapText, X } from "@lucide/svelte";
   import { api, errorText, isTauri } from "../lib/api";
   import { showLinkCursorWithCtrl } from "../lib/links";
   import { isTab } from "../lib/keys";
@@ -245,6 +245,18 @@
   /** Plain text files get a text icon, everything else a code icon. */
   const isPlainText = (name: string) => /\.(txt|text|md|markdown|log|rst)$/i.test(name) || !name.includes(".");
 
+  function showNotes() {
+    api.focusNotesWindow().catch((e) => console.warn("couldn't show the notes window:", e));
+  }
+
+  // The notes window shows an Open Files row with this number while this window is open (b38),
+  // from when the first files are in (not 0 first).
+  let filesIn = $state(false);
+  $effect(() => {
+    const count = files.tabs.length;
+    if (filesIn) api.setFilesWindowTabs(count).catch((e) => console.warn("couldn't tell the notes window:", e));
+  });
+
   async function openDialog() {
     try {
       const count = await api.openFileDialog();
@@ -299,7 +311,7 @@
 
   onMount(() => {
     identity.load();
-    void files.pull();
+    void files.pull().finally(() => (filesIn = true));
     const cleanups: (() => void)[] = [showLinkCursorWithCtrl()];
     // Notice files changed by other programs (on focus, and every few seconds when visible).
     const check = () => {
@@ -349,6 +361,11 @@
 
 <div class="frame" class:edge-to-edge={ui.edgeToEdge}>
   <header class="titlebar" data-tauri-drag-region>
+    <!-- Back to your notes: shows the notes window even if TuxNotes was started for a file (b38). -->
+    <button class="notes-btn" title="Show your notes" onclick={showNotes}>
+      <NotebookText size={16} />
+      <span>Notes</span>
+    </button>
     <div class="tabs" role="tablist" aria-label="Open files">
       {#each files.tabs as tab (tab.id)}
         <div
@@ -593,6 +610,26 @@
     padding: 0 6px 0 8px;
     background: var(--bg-sidebar);
     border-bottom: 1px solid var(--separator);
+  }
+  /* Back to the notes window (b38). */
+  .notes-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    margin-right: 6px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .notes-btn:hover {
+    background: var(--bg-active);
+  }
+  .notes-btn :global(svg) {
+    color: var(--accent);
   }
   .tabs {
     display: flex;

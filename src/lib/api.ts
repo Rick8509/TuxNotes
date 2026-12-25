@@ -132,6 +132,19 @@ export const api = {
   },
   /** Pick files and open them in the Files window. Returns how many were chosen. */
   openFileDialog: () => call<number>("open_file_dialog"),
+  /** The Files window says how many files it has open (on every change; b38). */
+  setFilesWindowTabs: (count: number) => call<void>("set_files_window_tabs", { count }),
+  /** The Files window's open files, or null while it isn't open. */
+  filesWindowTabs: () => call<number | null>("files_window_tabs"),
+  /** Follow the Files window: `handler` gets its open files, or null when it closes. */
+  onFilesWindow: (handler: (tabs: number | null) => void): Promise<() => void> =>
+    isTauri
+      ? import("@tauri-apps/api/event").then(({ listen }) => listen<number | null>("files-window", (e) => handler(e.payload)))
+      : import("./mock").then((m) => m.mockOnFilesWindow(handler)),
+  /** The Files window's Notes button: show the notes window and bring it to the front. */
+  focusNotesWindow: () => call<void>("focus_notes_window"),
+  /** The sidebar's Open Files row: bring the Files window to the front. */
+  focusFilesWindow: () => call<void>("focus_files_window"),
   fileStatus: (id: string) => call<FileStatus>("file_status", { id }),
   /** Fails with CHANGED_ON_DISK (unless `force`) or UNMAPPABLE; see types.ts. */
   saveTextFile: (id: string, text: string, encoding: string, lineEnding: string, expectedModified: number | null, force = false) =>

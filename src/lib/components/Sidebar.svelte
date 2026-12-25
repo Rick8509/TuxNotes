@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { ChevronRight, CircleArrowUp, Folder as FolderIcon, FolderPlus, NotebookText, PanelLeftClose, Settings, Trash2, X } from "@lucide/svelte";
+  import { ChevronRight, CircleArrowUp, FileCode, Folder as FolderIcon, FolderPlus, NotebookText, PanelLeftClose, Settings, Trash2, X } from "@lucide/svelte";
   import { FOLDER_DRAG_TYPE, NOTE_DRAG_TYPE } from "../dnd";
   import { childrenOf, dropPlacement, totalNoteCount, visibleRows, type DropZone } from "../folders";
   import { app } from "../stores/app.svelte";
   import { ui } from "../stores/ui.svelte";
+  import { filesWindow } from "../stores/filesWindow.svelte";
   import type { Folder, NoteFilter } from "../types";
   import { sameFilter } from "../types";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
@@ -28,6 +29,12 @@
   function open(filter: NoteFilter) {
     ui.closeOverlay();
     void app.setFilter(filter);
+  }
+
+  /** The Open Files row: bring the Files window to the front (b38). */
+  function showFiles() {
+    ui.closeOverlay();
+    filesWindow.show().catch((e) => app.showError(e));
   }
 
   // ------------------------------------------------ drag notes onto folders
@@ -313,6 +320,16 @@
         <Trash2 size={16} />
         <span class="name">Recently Deleted</span>
         <span class="count">{app.trashCount}</span>
+      </button>
+    {/if}
+
+    <!-- While the Files window is open: a way back to it from here (b38). -->
+    {#if filesWindow.tabs !== null}
+      <div class="section">Files</div>
+      <button class="row plain open-files" onclick={showFiles} title="Show the Files window">
+        <FileCode size={16} />
+        <span class="name">Open Files</span>
+        <span class="count">{filesWindow.tabs}</span>
       </button>
     {/if}
   </nav>
